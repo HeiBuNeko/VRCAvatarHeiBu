@@ -20,6 +20,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Deprecated
 
+## [1.15.4] - [2026-12-17]
+
+### Fixed
+- [#888] Fixed Scene view previews failing when a preview filter has an empty renderer group.
+
+## [1.15.3] - [2026-12-13]
+
+### Fixed
+- [#884] `AnimatorOverrideController` no longer breaks transitions to the layer's root state machine.
+
+## [1.15.2] - [2026-12-13]
+
+### Fixed
+- [#882] Fixed an exception when refreshing build errors after the avatar's scene was closed.
+- [#874] Fixed NDMF previews ignoring Scene view layer visibility and picking settings.
+- [#878] Configure Previews now retains the latest toggle settings across domain reloads and Unity restarts.
+
+## [1.15.1] - [2026-11-21]
+
+### Fixed
+- [#876] Fixed an issue which can cause play mode entry to fail on Unity 6
+
 ## [1.15.0] - [2026-11-18]
 
 ### Added

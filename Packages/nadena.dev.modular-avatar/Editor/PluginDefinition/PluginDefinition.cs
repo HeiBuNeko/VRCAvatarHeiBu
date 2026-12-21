@@ -11,7 +11,7 @@ using nadena.dev.ndmf.util;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
-#if MA_VRCSDK3_AVATARS
+#if MA_VRCSDK3_AVATARS && !MA_VRCSDK3_AVATARS_3_11_0_BETA_1_OR_NEWER
 using nadena.dev.modular_avatar.core.editor.SyncParameterSequence;
 #endif
 
@@ -77,6 +77,9 @@ namespace nadena.dev.modular_avatar.core.editor.plugin
                     seq.Run(FixupAbsolutePlayAudioPass.Instance);
                     seq.Run(MMDRelayEarlyPass.Instance);
                     seq.Run(RenameParametersPluginPass.Instance);
+#if MA_VRCSDK3_AVATARS_3_10_6_OR_NEWER
+                    seq.Run(NativeFacialTrackingConfigurationPass.Instance);
+#endif
                     seq.Run(ParameterAssignerPass.Instance);
                     seq.Run(RemoveLayerPass.Instance);
 #endif
@@ -125,8 +128,12 @@ namespace nadena.dev.modular_avatar.core.editor.plugin
 
                     seq.Run(ReplaceObjectPluginPass.Instance);
 
+#if MA_VRCSDK3_AVATARS_3_10_6_OR_NEWER
+                    seq.Run(NativeFacialTrackingMeshDedupPass.Instance);
+#endif
+
 #if MA_VRCSDK3_AVATARS
-                    seq.Run(BlendshapeSyncAnimationPluginPass.Instance);
+                    seq.Run(BlendshapeSyncAnimationPluginPass.Instance).PreviewingWith(new BlendshapeSyncPreview());
                     seq.Run(ConstraintConverterPass.Instance);
 #endif
 
@@ -149,6 +156,8 @@ namespace nadena.dev.modular_avatar.core.editor.plugin
                         FixupExpressionsMenuPass.FixupExpressionsMenu(maContext);
                     });
                 });
+#endif
+#if MA_VRCSDK3_AVATARS && !MA_VRCSDK3_AVATARS_3_11_0_BETA_1_OR_NEWER
                 seq.Run(SyncParameterSequencePass.Instance);
 #endif
                 seq.Run(RemoveVertexColorPass.Instance).PreviewingWith(new RemoveVertexColorPreview());

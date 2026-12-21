@@ -20,6 +20,68 @@ Modular Avatarの主な変更点をこのファイルで記録しています。
 
 ### Deprecated
 
+## [1.20.1] - [2026-12-17]
+
+### Fixed
+- [#2273] `MA Blendshape Sync` に有効な設定がない、または `MA Scale Adjuster` の対象となるスキンメッシュがないアバターがあると、シーンビューのプレビューが失敗する問題を修正しました。
+
+## [1.20.0] - [2026-12-16]
+
+### Added
+- [#2252] VRChat のネイティブフェイストラッキングシステムを設定できる `MA Native Facial Tracking` を追加しました
+
+### Fixed
+- [#2245] `VRC Raycast` のRoot TransformがMA Merge ArmatureでマージされるHumanoid Boneだった場合にMissingとなるのを修正
+- [#2261] リアクティブコンポーネントを制御しない `MA Menu Item` で、明示的に指定したパラメーターが使用状況に表示されない問題を修正しました。
+- [#2263] Unity 6000 で不要なエラーログが出力される原因の一つを修正しました。
+- [#2266] `Mesh Cutter` の一部の処理が Burst でコンパイルされず、警告が出力される問題を修正しました。
+- [#2267] `MA Visible Head Accessory` が一つの `VRCHeadChop` に過剰な数の Transform を登録する問題を修正しました。
+- [#2270] `MA Blendshape Sync` のプレビューが、`MA Shape Changer`などの非破壊的なプレビューに応じて反応しない問題を修正。
+
+### Changed
+- [#2261] VRCSDK 3.11.0-beta.1 以降では、`MA Menu Item` が自動作成する Int パラメーターに必要最小限のビット数を使うようになりました。
+
+### Removed
+- [#2260] VRCSDK 3.11.0以降を使用している場合、 `Sync Parameter Sequence` を廃止しました。このSDKバージョンだと、
+  VRChat がパラメーターを名前基準で同期するため、このコンポーネントは不要になりました。
+  
+## [1.19.5] - [2026-12-10]
+
+### Changed
+- [#2259] `MA Menu Item` の一部の挙動を 1.19.x より前の仕様に戻しました。
+  - `MA Parameters` コンポーネントまたは `Expression Parameters` アセットで定義された Bool パラメーターを参照し、
+    値を自動設定にしている場合、メニュー項目の値は `1` になります。「初期設定にする」の設定は使わず、パラメーター側
+    の初期値に従います。これは 1.18.x とほぼ同じ挙動です。
+  - Float パラメーターを参照する場合は、引き続き 1.19.x 以降と同様に、メニュー項目の「初期設定にする」の設定が考慮されます。
+
+## [1.19.4] - [2026-12-08]
+
+### Fixed
+- [#2257] 同じパラメーターを参照する `MA Menu Item` がすべて手動で値を設定している場合に、`MA Parameters` の初期値が変わる問題を修正しました。
+
+## [1.19.3] - [2026-12-02]
+
+### Fixed
+- [#2242] ゲームオブジェクトを制御する Object Toggle をすべてオフにしても、Reactive Component の効果が残る問題を修正しました。
+
+## [1.19.2] - [2026-11-29]
+
+### Fixed
+- [#2238] Reactive Component の状態がすべて固定の場合、ミッシングパラメーターエラーが出る問題を修正
+
+### Changed
+- [#2236] Reactive Components がBlendTree実装から個別レイヤーで実装するように戻した。
+- [#2240] SDK 3.10.6 以降では、`MA Reactive Move` の遷移時間を指定した移動に VRChat 標準のコンストレイント補間を使用します。
+
+## [1.19.1] - [2026-11-25]
+
+### Added
+- [#2227] Reactive Component の構造を書き出すデバッグ機能を追加
+
+### Fixed
+- [#2229] リアクティブコンポーネントが生成するアニメーターがものすごく重くなる問題を修正
+- [#2131] `MA Move Independently` と `MA Scale Adjuster` のプレビューが更新されなくなることがある `ArgumentException: negative length` を修正しました。
+
 ## [1.19.0] - [2026-11-18]
 
 ### Added

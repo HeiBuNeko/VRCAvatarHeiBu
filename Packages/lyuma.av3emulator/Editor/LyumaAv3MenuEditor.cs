@@ -38,22 +38,28 @@ namespace Lyuma.Av3Emulator.Editor
 				{ richText = true };
 		}
 
+		protected LyumaAv3Menu TargetMenu {
+			get {
+				var menu = (LyumaAv3Menu)target;
+				if (menu.ControllingMenu != null)
+				{
+					menu = menu.ControllingMenu;
+				}
+				return menu;
+			}
+		}
 
 		public override void OnInspectorGUI()
 		{
-			var menu = (LyumaAv3Menu)target;
+			var menu = TargetMenu;
+			if (menu.ControllingMenu != null)
+			{
+				menu = menu.ControllingMenu;
+			}
 			GUILayout.BeginHorizontal();
 			if (GUILayout.Button(menu.IsMenuOpen ? "Close menu" : "Open menu"))
 			{
 				menu.ToggleMenu();
-			}
-
-			if (menu.gameObject.GetComponents<LyumaAv3Menu>().Length == 1)
-			{
-				if (GUILayout.Button("+", GUILayout.Width(20)))
-				{
-					OpenMenuForTwoHandedSupport(menu);
-				}
 			}
 
 			GUILayout.EndHorizontal();
@@ -64,7 +70,11 @@ namespace Lyuma.Av3Emulator.Editor
 
 		protected void RenderButtonMenu() {
 
-			var menu = (LyumaAv3Menu)target;
+			var menu = TargetMenu;
+			if (menu.ControllingMenu != null)
+			{
+				menu = menu.ControllingMenu;
+			}
 			if (menu.Runtime == null) return;
 			if (menu.RootMenu == null)
 			{
@@ -107,7 +117,8 @@ namespace Lyuma.Av3Emulator.Editor
 				{
 					if (menu.Runtime.ParameterNames == null) return true;
 
-					return ParameterCorrect(control.parameter) && control.subParameters.All(ParameterCorrect);
+					return ParameterCorrect(control.parameter) && (
+						control.subParameters == null || control.subParameters.All(ParameterCorrect));
 
 					bool ParameterCorrect(VRCExpressionsMenu.Control.Parameter parameter) =>
 						parameter == null || string.IsNullOrEmpty(parameter.name) || // it's not specified parameter
@@ -152,17 +163,9 @@ namespace Lyuma.Av3Emulator.Editor
 			}
 		}
 
-		private static void OpenMenuForTwoHandedSupport(LyumaAv3Menu menu)
-		{
-			var mainMenu = menu.Runtime.gameObject.AddComponent<LyumaAv3Menu>();
-			mainMenu.useLegacyMenu = menu.useLegacyMenu;
-			mainMenu.Runtime = menu.Runtime;
-			mainMenu.RootMenu = menu.RootMenu;
-		}
-
 		private string LabelizeMenu()
 		{
-			var menu = (LyumaAv3Menu)target;
+			var menu = TargetMenu;
 
 			var lastMenu = menu.MenuStack.Last();
 			if (lastMenu.MandatedParam == null)
@@ -178,7 +181,7 @@ namespace Lyuma.Av3Emulator.Editor
 
 		private void FromToggle(VRCExpressionsMenu.Control control, string labelType)
 		{
-			var menu = (LyumaAv3Menu)target;
+			var menu = TargetMenu;
 
 			var parameterName = control.parameter.name;
 			var controlValue = control.value;
@@ -198,7 +201,7 @@ namespace Lyuma.Av3Emulator.Editor
 
 		private void FromSubMenu(VRCExpressionsMenu.Control control)
 		{
-			var menu = (LyumaAv3Menu)target;
+			var menu = TargetMenu;
 
 			var parameterName = control.parameter.name;
 			var wantedValue = control.value;
@@ -221,13 +224,23 @@ namespace Lyuma.Av3Emulator.Editor
 			EditorGUILayout.EndHorizontal();
 		}
 
+		private bool CheckSubParameters(VRCExpressionsMenu.Control control, int len, string type)
+		{
+			if (control.subParameters == null || control.subParameters.Length < len || control.subParameters.Take(len).Any(a => a == null))
+			{
+				EditorGUILayout.HelpBox(type + "Puppet has null axes: " + control.name, MessageType.Warning);
+				return false;
+			}
+			return true;
+		}
+
 		private void FromRadial(VRCExpressionsMenu.Control control, int controlIndex)
 		{
-			var menu = (LyumaAv3Menu)target;
+			var menu = TargetMenu;
 
 			SubControl(control, controlIndex, menu, "Radial");
 
-			if (menu.IsActiveControl(controlIndex))
+			if (CheckSubParameters(control, 1, "Radial") && menu.IsActiveControl(controlIndex))
 			{
 				if (control.subParameters.Length > 0)
 				{
@@ -238,11 +251,11 @@ namespace Lyuma.Av3Emulator.Editor
 
 		private void FromTwoAxis(VRCExpressionsMenu.Control control, int controlIndex)
 		{
-			var menu = (LyumaAv3Menu)target;
+			var menu = TargetMenu;
 
 			SubControl(control, controlIndex, menu, "TwoAxis");
 
-			if (menu.IsActiveControl(controlIndex))
+			if (CheckSubParameters(control, 2, "TwoAxis") && menu.IsActiveControl(controlIndex))
 			{
 				var sanitySubParamLength = control.subParameters.Length;
 				if (sanitySubParamLength > 0) SliderFloat(menu, control.subParameters[0], "Horizontal", -1f, 1f);
@@ -264,11 +277,17 @@ namespace Lyuma.Av3Emulator.Editor
 
 		private void FromFourAxis(VRCExpressionsMenu.Control control, int controlIndex)
 		{
-			var menu = (LyumaAv3Menu)target;
+			var menu = TargetMenu;
+
+			if (control.subParameters == null || control.subParameters.Take(2).Any(a => a == null))
+			{
+				EditorGUILayout.HelpBox("FourAxisPuppet has null axes: " + control.name, MessageType.Warning);
+				return;
+			}
 
 			SubControl(control, controlIndex, menu, "FourAxis");
 
-			if (menu.IsActiveControl(controlIndex))
+			if (CheckSubParameters(control, 4, "FourAxis") && menu.IsActiveControl(controlIndex))
 			{
 				var sanitySubParamLength = control.subParameters.Length;
 				if (sanitySubParamLength > 0) SliderFloat(menu, control.subParameters[0], "Up", 0f, 1f);

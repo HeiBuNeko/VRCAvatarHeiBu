@@ -436,6 +436,7 @@ namespace VRC.SDKBase.Editor.Api {
                 Name = data.Name,
                 Description = data.Description,
                 Tags = data.Tags,
+                AiDisclosure = data.AiDisclosure,
                 Capacity = data.Capacity,
                 RecommendedCapacity = data.RecommendedCapacity,
                 PreviewYoutubeId = data.PreviewYoutubeId
@@ -565,6 +566,7 @@ namespace VRC.SDKBase.Editor.Api {
                 {"platform", Tools.Platform},
                 {"unityVersion", Tools.UnityVersion.ToString()},
                 {"tags", data.Tags ?? new List<string>()},
+                {"aiDisclosure", data.AiDisclosure ?? string.Empty},
                 {"capacity", data.Capacity},
                 {"recommendedCapacity", data.RecommendedCapacity},
                 {"previewYoutubeId", data.PreviewYoutubeId},

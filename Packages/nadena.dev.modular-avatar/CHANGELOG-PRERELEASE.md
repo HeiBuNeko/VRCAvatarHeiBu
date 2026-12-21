@@ -19,6 +19,85 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Deprecated
 
+## [1.20.1] - [2026-12-17]
+
+### Fixed
+- [#2273] Fixed Scene view previews failing when an avatar has no usable `MA Blendshape Sync` bindings or no skinned meshes for `MA Scale Adjuster`.
+
+## [1.20.0] - [2026-12-16]
+
+### Fixed
+- [#2270] Fixed `MA Blendshape Sync` not updating its preview in response to other nondestructive previews (eg `MA Shape Changer`)
+
+## [1.20.0-rc.0] - [2026-12-13]
+
+### Fixed
+- [#2245] Fixed `VRC Raycast`'s Root Transform becoming missing when it references a Humanoid bone merged by `MA Merge Armature`
+- [#2261] Fixed parameter introspection missing explicitly named `MA Menu Item` parameters when the menu item controls no
+  reactive components.
+- [#2263] Fixed a source of log spam on Unity 6000
+- [#2266] Fixed some `Mesh Cutter` jobs not being Burst compiled, which also caused warnings to be logged
+- [#2267] Fixed `MA Visible Head Accessory` generating an excessive number of transforms on the same VRCHeadChop.
+
+### Changed
+- [#2268] Adjusted `MA Native Facial Tracking` editor UI
+- [#2261] With VRCSDK 3.11.0-beta.1 or newer, `MA Menu Item` can now use the minimum bits required for created parameters.
+
+### Removed
+- [#2260] Removed `Sync Parameter Sequence` component functionality when VRCSDK 3.11.0 or newer is present; with these
+  SDK versions, VRChat handles parameter syncing by name, so this is no longer necessary.
+
+## [1.20.0-alpha.0] - [2026-12-07]
+
+### Added
+- [#2252] Added `MA Native Facial Tracking`, which allows for configuring the VRChat native facial tracking system
+
+## [1.19.5] - [2026-12-10]
+
+### Fixed
+- [#2259] Reverted some `MA Menu Item` behavior to its pre-1.19.x state.
+  - `MA Menu Item`s which are bound to parameters defined in another `MA Parameters` component or `Expression Parameters`
+     asset, where that parameter is a boolean parameter, will ignore their Is Default, set a menu item value of 1, and
+     use the MA Parameters default value. This roughly matches 1.18.x behavior.
+  - `MA Menu Items` bound to float parameters will continue to use post-1.19.x behavior, where we consider the Is Default
+    state of the menu item.
+
+## [1.19.4] - [2026-12-08]
+
+### Fixed
+- [#2257] Fixed manual-value `MA Menu Item` controls changing an `MA Parameters` default when no control for the parameter uses Auto Value.
+
+## [1.19.3] - [2026-12-02]
+
+### Fixed
+- [#2242] Fixed reactive component effects remaining applied after all Object Toggles controlling its GameObject were turned off.
+
+## [1.19.2] - [2026-11-29]
+
+### Changed
+- [#2240] `MA Reactive Move` now uses VRChat's native constraint smoothing for timed moves on SDK 3.10.6 and later.
+
+## [1.19.2-beta.0] - [2026-11-29]
+
+### Fixed
+- [#2238] Fix a missing parameter error when all reactive component actions have a static state
+
+### Changed
+- [#2236] Reactive Components are now implemented using independent layers again, instead of complex blendtree structures.
+
+## [1.19.1] - [2026-11-25]
+
+### Fixed
+- [#2229] Fixed an issue which could result in pathologicaly poor performance for Reactive Component animators.
+
+## [1.19.1-beta.0] - [2026-11-24]
+
+### Added
+- [#2227] Added debug feature to dump Reactive Component structure
+
+### Fixed
+- [#2131] Fixed an `ArgumentException: negative length` that could prevent `MA Move Independently` and `MA Scale Adjuster` previews from updating.
+
 ## [1.19.0] - [2026-11-18]
 
 ### Added

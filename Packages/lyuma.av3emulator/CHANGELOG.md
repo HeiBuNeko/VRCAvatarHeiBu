@@ -1,4 +1,36 @@
-### New features in v 3.4.13:
+### New features in v 3.5.2:
+
+3.5.2:
+
+- Fix crash when NDMF not installed or missing default controller layers
+
+3.5.1:
+
+- Match VRChat Int Random with Prevent Repeats (Thanks, Hackebein)
+- Shadow clone bugfixes, fix !RuntimeOnChildObject and add null check. (Thanks, Hackebein)
+- Refresh GestureManager parameters every frame
+- Remove incorrect index%2 check for `VRC_AnimatorPlayAudio` when using DebugDuplicateAnimator
+- Validate axes of radial, two and four axis controls
+- Preserve authored legacy eyelid weights at startup (Thanks, Hackebein)
+- Don't warn about unhandled animators when av3emu isn't supposed to be handling them anyways (#234) (Thanks, SenkyDragon)
+- Put automatically-created senders in an EditorOnly so that the vrcsdk doesn't count them (#274) (Thanks, SenkyDragon)
+- default network sync to 0.1s to match vrc's typical fast rate (#233) (Thanks, SenkyDragon)
+- don't run param drivers if the current is Mathf.Approximately the driven value (Thanks, SenkyDragon)
+- Add DontSaveInBuild to added contact senders to avoid vrcsdk count (Thanks, SenkyDragon)
+
+3.5.0:
+
+- Massive performance fix: Physbone and contact gizmos no longer render by default (due to using a child object).
+- Performace: Avoid C# reflection every frame for most features.
+- Refactor to allow LyumaAv3Runtime on a child object. This setting can be disabled if needed.
+- Use a proxy to allow accessing the Av3 controls on the root object as well.
+- Quick Actions (Reset avatar and Height scaling) now work in GestureManager menu.
+- Quantization and custom range support for Advanced Parameter options. Thanks, Tohru the Dragon.
+- Advanced Paramter support on contacts, (SenderLocalPositionX and more) ! Thanks, Tohru the Dragon.
+
+3.4.14:
+
+- Fix for SDK 3.10.5. Thanks, anatawa12
 
 3.4.13:
 

@@ -59,6 +59,49 @@ namespace Lyuma.Av3Emulator.Runtime
 		// This is injected by Editor-scope scripts to give us access to VRCBuildPipelineCallbacks.
 		public static Action<GameObject> InvokeOnPreProcessAvatar = (_) => { };
 
+		// VRCPhysBoneBase fields
+		private static readonly FieldInfo posedParam = typeof(VRCPhysBoneBase).GetField("PARAM_ISPOSED", BindingFlags.Public | BindingFlags.Static);
+		private static readonly FieldInfo squishParam = typeof(VRCPhysBoneBase).GetField("PARAM_SQUISH", BindingFlags.Public | BindingFlags.Static);
+		private static readonly FieldInfo field_param_IsPosed = typeof(VRCPhysBoneBase).GetField("param_IsPosed");
+		private static readonly FieldInfo field_param_Squish = typeof(VRCPhysBoneBase).GetField("param_Squish");
+		private static readonly FieldInfo field_param_SquishValue = typeof(VRCPhysBoneBase).GetField("param_SquishValue");
+		private static readonly FieldInfo field_param_IsPosedValue = typeof(VRCPhysBoneBase).GetField("param_IsPosedValue");
+
+		// ContactReceiver fields
+		private static readonly FieldInfo field_param_CollisionTags = typeof(ContactReceiver).GetField("param_CollisionTags");
+		private static readonly FieldInfo field_param_CollisionTagsEnabledSet = typeof(ContactReceiver).GetField("param_CollisionTagsEnabledSet");
+		private static readonly FieldInfo field_collision_tag_prefix = typeof(ContactReceiver).GetField("PARAM_COLLISION_TAG_PREFIX", BindingFlags.Public | BindingFlags.Static);
+
+		// Raycast fields
+		private static readonly Type raycastType = Type.GetType("VRC.SDK3.Avatars.Components.VRCRaycast, VRCSDK3A, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null");
+		private static readonly PropertyInfo property_raycast_parameter = raycastType?.GetProperty("Parameter");
+		private static readonly FieldInfo field_param_hit_const = raycastType?.GetField("PARAM_HIT", BindingFlags.Public | BindingFlags.Static);
+		private static readonly FieldInfo field_param_Hit = raycastType?.GetField("param_Hit");
+		private static readonly FieldInfo field_param_HitValue = raycastType?.GetField("param_HitValue");
+		private static readonly FieldInfo field_param_ratio_const = raycastType?.GetField("PARAM_RATIO", BindingFlags.Public | BindingFlags.Static);
+		private static readonly FieldInfo field_param_Ratio = raycastType?.GetField("param_Ratio");
+		private static readonly FieldInfo field_param_RatioValue = raycastType?.GetField("param_RatioValue");
+		private static readonly FieldInfo field_param_distance_const = raycastType?.GetField("PARAM_DISTANCE", BindingFlags.Public | BindingFlags.Static);
+		private static readonly FieldInfo field_param_Distance = raycastType?.GetField("param_Distance");
+		private static readonly FieldInfo field_param_DistanceValue = raycastType?.GetField("param_DistanceValue");
+
+		// VRCHeadChop fields
+		private static readonly Type headChopType = Type.GetType("VRC.SDK3.Avatars.Components.VRCHeadChop, VRCSDK3A, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null");
+		private static readonly Type headChopBoneType = Type.GetType("VRC.SDK3.Avatars.Components.VRCHeadChop+HeadChopBone, VRCSDK3A, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null");
+		private static readonly FieldInfo field_headChop_targetBones = headChopType?.GetField("targetBones");
+		private static readonly FieldInfo field_headChopBone_transform = headChopBoneType?.GetField("transform");
+		private static readonly MethodInfo method_headChopBone_CanApply = headChopBoneType?.GetMethod("CanApply");
+		private static readonly FieldInfo field_headChopBone_scaleFactor = headChopBoneType?.GetField("scaleFactor");
+		private static readonly FieldInfo field_headChop_globalScaleFactor = headChopType?.GetField("globalScaleFactor");
+
+		// Expression Parameter fields
+		private static readonly MethodInfo GetBitWidthByTypeMethod = typeof(VRCExpressionParameters.Parameter).GetMethod("GetBitWidthByType");
+		private static readonly MethodInfo GetRepresentationByTypeMethod = typeof(VRCExpressionParameters.Parameter).GetMethod("GetRepresentationByType");
+		private static readonly MethodInfo GetCustomLerpDurationMethod = typeof(VRCExpressionParameters.Parameter).GetMethod("GetCustomLerpDuration");
+		private static readonly FieldInfo field_networkSynced = typeof(VRCExpressionParameters.Parameter).GetField("networkSynced");
+		private static readonly FieldInfo field_preventRepeats = typeof(VRC_AvatarParameterDriver.Parameter).GetField("preventRepeats");
+
+
 		public LyumaAv3Runtime OriginalSourceClone = null;
 
 		[Tooltip("Resets avatar state machine instantly")]
@@ -87,17 +130,20 @@ namespace Lyuma.Av3Emulator.Runtime
 
 		//[Header("Network Clones and Sync")]
 		public bool CreateNonLocalClone;
-		[Tooltip("In VRChat, 8-bit float quantization only happens remotely. Check this to test your robustness to quantization locally, too. (example: 0.5 -> 0.503")]
+		[Tooltip("In VRChat, float quantization only happens remotely. Check this to apply each parameter's bit width and representation locally too.")]
 		public bool locally8bitQuantizedFloats = false;
 		private int CloneCount;
-		[Range(0.0f, 2.0f)] public float NonLocalSyncInterval = 0.2f;
+		[Range(0.0f, 2.0f)] public float NonLocalSyncInterval = 0.1f;
 		[Tooltip("Parameters visible in the radial menu will IK sync")] public bool IKSyncRadialMenu = true;
 		//[Header("PlayerLocal and MirrorReflection")]
 		public bool EnableHeadScaling;
 		public bool DisableMirrorAndShadowClones;
-		[HideInInspector] public LyumaAv3Runtime MirrorClone;
-		[HideInInspector] public LyumaAv3Runtime ShadowClone;
-		[HideInInspector] public List<LyumaAv3Runtime> NonLocalClones = new List<LyumaAv3Runtime>();
+		[HideInInspector] public GameObject MirrorClone;
+		[HideInInspector] public LyumaAv3Runtime MirrorCloneRuntime;
+		[HideInInspector] public GameObject ShadowClone;
+		[HideInInspector] public LyumaAv3Runtime ShadowCloneRuntime;
+		[HideInInspector] public List<GameObject> NonLocalClones = new List<GameObject>();
+		[HideInInspector] public List<LyumaAv3Runtime> NonLocalCloneRuntimes = new List<LyumaAv3Runtime>();
 		[Tooltip("To view both copies at once")] public bool DebugOffsetMirrorClone = false;
 		public bool ViewMirrorReflection;
 		private bool LastViewMirrorReflection;
@@ -105,7 +151,7 @@ namespace Lyuma.Av3Emulator.Runtime
 		private bool LastViewBothRealAndMirror;
 		[HideInInspector] public VRCAvatarDescriptor avadesc;
 		Avatar animatorAvatar;
-		Animator animator;
+		public Animator animator;
 		private RuntimeAnimatorController origAnimatorController;
 		public Dictionary<VRCAvatarDescriptor.AnimLayerType, RuntimeAnimatorController> allControllers = new Dictionary<VRCAvatarDescriptor.AnimLayerType, RuntimeAnimatorController>();
 
@@ -130,6 +176,7 @@ namespace Lyuma.Av3Emulator.Runtime
 
 		private int mouthOpenBlendShapeIdx;
 		private int[] visemeBlendShapeIdxs;
+		private bool legacyEyelidGraphStarted;
 		private int blinkBlendShapeIdx = -1;
 		private int lookDownBlendShapeIdx = -1;
 		private int lookUpBlendShapeIdx = -1;
@@ -140,7 +187,6 @@ namespace Lyuma.Av3Emulator.Runtime
 		[NonSerialized] public VRCPhysBone[] AvDynamicsPhysBones = new VRCPhysBone[]{};
 		[NonSerialized] public VRCContactReceiver[] AvDynamicsContactReceivers = new VRCContactReceiver[]{};
 
-		Type raycastType = Type.GetType("VRC.SDK3.Avatars.Components.VRCRaycast, VRCSDK3A, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null");
 		[NonSerialized] public Component[] Raycasts = new MonoBehaviour[]{};
 
 		public class Av3EmuParameterAccess : VRC.SDKBase.IAnimParameterAccess {
@@ -247,6 +293,36 @@ namespace Lyuma.Av3Emulator.Runtime
 			return false;
 		}
 
+		static void ReadSyncSettings(VRCExpressionParameters.Parameter p, out int bitWidth, out bool signed, out float lerpDuration)
+		{
+			bitWidth = 8;
+			signed = p.valueType == VRCExpressionParameters.ValueType.Float;
+			lerpDuration = -1f;
+
+			if (GetBitWidthByTypeMethod != null)
+			{
+				bitWidth = (byte)GetBitWidthByTypeMethod.Invoke(p, null);
+			}
+
+			if (GetRepresentationByTypeMethod != null)
+			{
+				signed = GetRepresentationByTypeMethod.Invoke(p, null).ToString() == "Signed";
+			}
+
+			if (GetCustomLerpDurationMethod != null)
+			{
+				var d = (float?)GetCustomLerpDurationMethod.Invoke(p, null);
+				if (d.HasValue) lerpDuration = d.Value;
+			}
+		}
+
+		bool IsIKSynced(LyumaAv3Menu[] menus, string name)
+		{
+			return IKSyncRadialMenu &&
+				((menus.Length >= 1 && menus[0].IsControlIKSynced(name)) ||
+				 (menus.Length >= 2 && menus[1].IsControlIKSynced(name)));
+		}
+
 		public void assignContactParameters(VRCContactReceiver[] behaviours) {
 			AvDynamicsContactReceivers = behaviours;
 			foreach (var mb in AvDynamicsContactReceivers) {
@@ -260,8 +336,117 @@ namespace Lyuma.Av3Emulator.Runtime
 				accessInst.paramName = parameter;
 				mb.paramAccess = accessInst;
 				accessInst.floatVal = mb.paramValue;
+				assignContactAdvancedParameters(mb);
 			}
 		}
+
+		static readonly MethodInfo HasAdvancedParameterMethod = typeof(ContactReceiver).GetMethod("HasAdvancedParameter");
+		static readonly Type AdvancedParameterType = typeof(ContactReceiver).GetNestedType("AdvancedParameter");
+
+		private void assignContactAdvancedParameters(VRCContactReceiver mb)
+		{
+			if (HasAdvancedParameterMethod == null || AdvancedParameterType == null)
+			{
+				return;
+			}
+
+			string parameter = mb.parameter;
+			if (string.IsNullOrWhiteSpace(parameter))
+			{
+				return;
+			}
+
+			bool Has(string flag)
+			{
+				if (!Enum.IsDefined(AdvancedParameterType, flag))
+				{
+					return false;
+				}
+
+				return (bool)HasAdvancedParameterMethod.Invoke(mb, new object[] { Enum.Parse(AdvancedParameterType, flag) });
+			}
+			string Suffix(string constName)
+			{
+				var c = typeof(ContactReceiver).GetField(constName, BindingFlags.Public | BindingFlags.Static);
+				return c == null ? null : (string)c.GetValue(null);
+			}
+
+			Av3EmuParameterAccess Access(string name)
+			{
+				if (!IsLocal && isBeingSynced(name)) return null;
+				return new Av3EmuParameterAccess { runtime = this, paramName = name };
+			}
+
+			void Bind(string slotName, string constName)
+			{
+				var slot = typeof(ContactReceiver).GetField(slotName);
+				string suffix = Suffix(constName);
+				if (slot != null && suffix != null) slot.SetValue(mb, Access(parameter + suffix));
+			}
+
+			if (Has("SenderType"))
+			{
+				Bind("param_SenderType", "PARAM_SENDER_TYPE");
+			}
+
+			if (Has("SenderLocalPosition"))
+			{
+				Bind("param_SenderLocalPositionX", "PARAM_SENDER_LOCAL_POSITION_X");
+				Bind("param_SenderLocalPositionY", "PARAM_SENDER_LOCAL_POSITION_Y");
+				Bind("param_SenderLocalPositionZ", "PARAM_SENDER_LOCAL_POSITION_Z");
+			}
+
+			if (Has("SenderLossyScale"))
+			{
+				Bind("param_SenderLossyScaleX", "PARAM_SENDER_LOSSY_SCALE_X");
+				Bind("param_SenderLossyScaleY", "PARAM_SENDER_LOSSY_SCALE_Y");
+				Bind("param_SenderLossyScaleZ", "PARAM_SENDER_LOSSY_SCALE_Z");
+			}
+
+			if (Has("SenderVelocity"))
+			{
+				Bind("param_SenderVelocityX", "PARAM_SENDER_VELOCITY_X");
+				Bind("param_SenderVelocityY", "PARAM_SENDER_VELOCITY_Y");
+				Bind("param_SenderVelocityZ", "PARAM_SENDER_VELOCITY_Z");
+				Bind("param_SenderVelocityMagnitude", "PARAM_SENDER_VELOCITY_MAGNITUDE");
+			}
+
+			if (Has("PointSeparation"))
+			{
+				Bind("param_PointSeparation", "PARAM_POINT_SEPARATION");
+			}
+
+			if (Has("ProximitySpeed") && mb.receiverType == ContactReceiver.ReceiverType.Proximity)
+			{
+				Bind("param_ProximitySpeed", "PARAM_PROXIMITY_SPEED");
+			}
+
+
+			if (field_param_CollisionTags == null || field_param_CollisionTagsEnabledSet == null || field_collision_tag_prefix == null)
+			{
+				return;
+			}
+
+			if (Has("CollisionTags") && mb.collisionTags != null)
+			{
+				var tags = new Dictionary<string, VRC.SDKBase.IAnimParameterAccess>();
+				foreach (string tag in mb.collisionTags)
+				{
+					if (string.IsNullOrWhiteSpace(tag)) continue;
+					var access = Access(parameter + (string)field_collision_tag_prefix.GetValue(null) + tag);
+					if (access != null) tags[tag] = access;
+				}
+
+				field_param_CollisionTags.SetValue(mb, tags);
+				field_param_CollisionTagsEnabledSet.SetValue(mb, new HashSet<string>());
+			}
+			else
+			{
+				field_param_CollisionTags.SetValue(mb, null);
+				field_param_CollisionTagsEnabledSet.SetValue(mb, null);
+			}
+		}
+
 		public void assignPhysBoneParameters(VRCPhysBone[] behaviours) {
 			AvDynamicsPhysBones = behaviours;
 			foreach (var mb in AvDynamicsPhysBones) {
@@ -290,7 +475,7 @@ namespace Lyuma.Av3Emulator.Runtime
 					mb.param_Stretch = accessInst;
 					accessInst.floatVal = mb.param_StretchValue;
 				}
-				FieldInfo posedParam = typeof(VRCPhysBoneBase).GetField("PARAM_ISPOSED", BindingFlags.Public | BindingFlags.Static);
+
 				if (posedParam != null)
 				{
 					accessInst = new Av3EmuParameterAccess();
@@ -298,12 +483,11 @@ namespace Lyuma.Av3Emulator.Runtime
 					accessInst.paramName = parameter + posedParam.GetValue(null);
 					if (IsLocal || !isBeingSynced(accessInst.paramName))
 					{
-						typeof(VRCPhysBoneBase).GetField("param_IsPosed").SetValue(mb, accessInst);
-						accessInst.boolVal = (bool)typeof(VRCPhysBoneBase).GetField("param_IsPosedValue").GetValue(mb);
+						field_param_IsPosed.SetValue(mb, accessInst);
+						accessInst.boolVal = (bool)field_param_IsPosedValue.GetValue(mb);
 					}
 				}
 				
-				FieldInfo squishParam = typeof(VRCPhysBoneBase).GetField("PARAM_SQUISH", BindingFlags.Public | BindingFlags.Static);
 				if (squishParam != null)
 				{
 					accessInst = new Av3EmuParameterAccess();
@@ -311,8 +495,8 @@ namespace Lyuma.Av3Emulator.Runtime
 					accessInst.paramName = parameter + squishParam.GetValue(null);
 					if (IsLocal || !isBeingSynced(accessInst.paramName))
 					{
-						typeof(VRCPhysBoneBase).GetField("param_Squish").SetValue(mb, accessInst);
-						accessInst.floatVal = (float)typeof(VRCPhysBoneBase).GetField("param_SquishValue").GetValue(mb);
+						field_param_Squish.SetValue(mb, accessInst);
+						accessInst.floatVal = (float)field_param_SquishValue.GetValue(mb);
 					}
 				}
 			}
@@ -322,54 +506,34 @@ namespace Lyuma.Av3Emulator.Runtime
 		{
 			Raycasts = behaviours;
 			foreach (var mb in Raycasts) {
-				string parameter = (string)raycastType.GetProperty("Parameter").GetValue(mb);
+				string parameter = (string)property_raycast_parameter.GetValue(mb);
 				Av3EmuParameterAccess accessInst = new Av3EmuParameterAccess();
 				accessInst.runtime = this;
-				accessInst.paramName = parameter + raycastType.GetField("PARAM_HIT", BindingFlags.Public | BindingFlags.Static).GetValue(null);
+				accessInst.paramName = parameter + field_param_hit_const.GetValue(null);
 				if (IsLocal || !isBeingSynced(accessInst.paramName))
 				{
-					raycastType.GetField("param_Hit").SetValue(mb, accessInst);
-					accessInst.boolVal = (bool)raycastType.GetField("param_HitValue").GetValue(mb);
+					field_param_Hit.SetValue(mb, accessInst);
+					accessInst.boolVal = (bool)field_param_HitValue.GetValue(mb);
 				}
 				accessInst = new Av3EmuParameterAccess();
 				accessInst.runtime = this;
-				accessInst.paramName = parameter + raycastType.GetField("PARAM_RATIO", BindingFlags.Public | BindingFlags.Static).GetValue(null);
+				accessInst.paramName = parameter + field_param_ratio_const.GetValue(null);
 				if (IsLocal || !isBeingSynced(accessInst.paramName))
 				{
-					raycastType.GetField("param_Ratio").SetValue(mb, accessInst);
-					accessInst.floatVal = (float)raycastType.GetField("param_RatioValue").GetValue(mb);
+					field_param_Ratio.SetValue(mb, accessInst);
+					accessInst.floatVal = (float)field_param_RatioValue.GetValue(mb);
 				}
 				accessInst = new Av3EmuParameterAccess();
 				accessInst.runtime = this;
-				accessInst.paramName = parameter + raycastType.GetField("PARAM_DISTANCE", BindingFlags.Public | BindingFlags.Static).GetValue(null);
+				accessInst.paramName = parameter + field_param_distance_const.GetValue(null);
 				if (IsLocal || !isBeingSynced(accessInst.paramName))
 				{
-					raycastType.GetField("param_Distance").SetValue(mb, accessInst);
-					accessInst.floatVal = (float)raycastType.GetField("param_DistanceValue").GetValue(mb);
+					field_param_Distance.SetValue(mb, accessInst);
+					accessInst.floatVal = (float)field_param_DistanceValue.GetValue(mb);
 				}
 			}
 		}
 
-		public static float ClampFloatOnly(float val) {
-			if (val < -1.0f) {
-				val = -1.0f;
-			}
-			if (val > 1.0f) {
-				val = 1.0f;
-			}
-			return val;
-		}
-		public static float ClampAndQuantizeFloat(float val) {
-			val = ClampFloatOnly(val);
-			val *= 127.00f;
-			// if (val > 127.0f) {
-			//     val = 127.0f;
-			// }
-			val = Mathf.Round(val);
-			val = (((sbyte)val) / 127.0f);
-			val = ClampFloatOnly(val);
-			return val;
-		}
 		public static int ClampByte(int val) {
 			if (val < 0) {
 				val = 0;
@@ -378,6 +542,23 @@ namespace Lyuma.Av3Emulator.Runtime
 				val = 255;
 			}
 			return val;
+		}
+
+		public static int QuantizeInt(int val, int bits, bool signed)
+		{
+			int min = signed ? -(1 << (bits - 1)) : 0;
+			int max = signed ? (1 << (bits - 1)) - 1 : (1 << bits) - 1;
+
+			return Mathf.Clamp(val, min, max);
+		}
+		public static float ClampFloatRange(float val, bool signed)
+		{
+			return Mathf.Clamp(val, signed ? -1f : 0f, 1f);
+		}
+		public static float QuantizeFloat(float val, int bits, bool signed)
+		{
+			int stepsPerUnit = ((1 << (bits - 1)) - 1) * (signed ? 1 : 2);
+			return Mathf.Round(ClampFloatRange(val, signed) * stepsPerUnit) / stepsPerUnit;
 		}
 
 		public enum VisemeIndex {
@@ -568,9 +749,11 @@ namespace Lyuma.Av3Emulator.Runtime
 		public bool InStation;
 		[HideInInspector] public int AvatarVersion = 3;
 		public bool EnableAvatarScaling = false;
+		[Tooltip("Quadratic scaling (4cm -> 25m range), to replicate Udon forced scaling")]
+		public bool TestExtremeAvatarScaling = false;
 		private Vector3 defaultHeadScale;
 		[Range(0.2f, 5f)] public float AvatarHeight = 1;
-		private Vector3 DefaultViewPosition;
+		[HideInInspector] public Vector3 DefaultViewPosition;
 		private Vector3 DefaultAvatarScale;
 		public Vector3 VisualOffset;
 		private Vector3 SavedPosition;
@@ -622,6 +805,12 @@ namespace Lyuma.Av3Emulator.Runtime
 				}
 			}
 			[HideInInspector] public float? lastValue;
+			[HideInInspector] public int bitWidth = 8;
+			[HideInInspector] public bool signed = true;
+			[HideInInspector] public float lerpDuration = -1f;
+			[HideInInspector] public float lerpTarget;
+			[HideInInspector] public float lerpCurrent;
+			[HideInInspector] public float lerpSpeed;
 		}
 		//[Header("User-generated inputs")]
 		public List<FloatParam> Floats = new List<FloatParam>();
@@ -635,6 +824,12 @@ namespace Lyuma.Av3Emulator.Runtime
 			[HideInInspector] public bool synced;
 			public int value;
 			[HideInInspector] public int? lastValue;
+			[HideInInspector] public int bitWidth = 8;
+			[HideInInspector] public bool signed = false;
+			[HideInInspector] public float lerpDuration = -1f;
+			[HideInInspector] public float lerpTarget;
+			[HideInInspector] public float lerpCurrent;
+			[HideInInspector] public float lerpSpeed;
 		}
 		public List<IntParam> Ints = new List<IntParam>();
 		public Dictionary<string, int> IntToIndex = new Dictionary<string, int>();
@@ -667,10 +862,9 @@ namespace Lyuma.Av3Emulator.Runtime
 		[HideInInspector] public LyumaAv3Emulator emulator;
 
 		static public Dictionary<Animator, LyumaAv3Runtime> animatorToTopLevelRuntime = new Dictionary<Animator, LyumaAv3Runtime>();
+		static private bool creatingAnimatorPreviewCopy;
 		private HashSet<Animator> attachedAnimators;
 		private HashSet<string> duplicateParameterAdds = new HashSet<string>();
-		private List<object> vrcPlayAudios = new List<object>();
-
 		private (ParentConstraint, Vector3[])[] ParentConstraints;
 		private Cloth[] ClothComponents;
 		private Component[] headChops; 
@@ -689,6 +883,13 @@ namespace Lyuma.Av3Emulator.Runtime
 		}
 		
 		const float BASE_HEIGHT = 1.4f;
+
+		[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+		private static void ResetStatics()
+		{
+			animatorToTopLevelRuntime.Clear();
+			issuedWarningAnimators.Clear();
+		}
 
 		public IEnumerator DelayedEnterPoseSpace(bool setView, float time) {
 			yield return new WaitForSeconds(time);
@@ -739,30 +940,35 @@ namespace Lyuma.Av3Emulator.Runtime
 			if (animatorToTopLevelRuntime.TryGetValue(innerAnimator, out runtime)) {
 				return true;
 			}
-			Transform transform = innerAnimator.transform;
-			while (transform != null && runtime == null) {
-				runtime = transform.GetComponent<LyumaAv3Runtime>();
-				transform = transform.parent;
-			}
-			if (runtime != null) {
-				if (runtime.attachedAnimators != null) {
-					Debug.Log("[" + component + "]: " + innerAnimator + " found parent runtime after it was Awoken! Adding to cache. Did you move me?");
-					animatorToTopLevelRuntime.Add(innerAnimator, runtime);
-					runtime.attachedAnimators.Add(innerAnimator);
-				} else {
-					Debug.Log("[" + component + "]: " + innerAnimator + " found parent runtime without being Awoken! Wakey Wakey...", runtime);
-					runtime.Awake();
+			Transform t = innerAnimator.transform;
+			while (t != null) {
+				Animator anim = t.GetComponent<Animator>();
+				if (anim != null) {
+					if (animatorToTopLevelRuntime.TryGetValue(anim, out runtime)) {
+						return true;
+					}
 				}
-				return true;
+				t = t.parent;
 			}
-
 			if (!issuedWarningAnimators.Contains(innerAnimator))
 			{
-				issuedWarningAnimators.Add(innerAnimator);
-				Debug.LogWarning("[" + component + "]: outermost Animator is not known: " + innerAnimator + ". If you changed something, consider resetting avatar", innerAnimator);
+				// SDK callbacks also fire for avatars that Av3Emulator does not manage.
+				var descriptor = innerAnimator.GetComponentInParent<VRCAvatarDescriptor>();
+				if (descriptor != null && descriptor.GetComponentInChildren<LyumaAv3Runtime>(true) != null)
+				{
+					issuedWarningAnimators.Add(innerAnimator);
+					Debug.LogWarning("[" + component + "]: outermost Animator is not known: " + innerAnimator + ". If you changed something, consider resetting avatar", innerAnimator);
+				}
 			}
 
 			return false;
+		}
+
+		public static LyumaAv3Runtime GetRuntimeForAnimator(Animator animator) {
+			if (animatorToTopLevelRuntime.TryGetValue(animator, out var runtime)) {
+				return runtime;
+			}
+			return null;
 		}
 
 		float getAdjustedParameterAsFloat(string paramName, bool convertRange=false, float srcMin=0.0f, float srcMax=0.0f, float dstMin=0.0f, float dstMax=0.0f) {
@@ -828,32 +1034,54 @@ namespace Lyuma.Av3Emulator.Runtime
 									runtime.Ints[idx].value = (int)parameter.value;
 									break;
 								case VRC.SDKBase.VRC_AvatarParameterDriver.ChangeType.Add:
-									runtime.Ints[idx].value += (int)parameter.value;
+									float sum = (float)runtime.Ints[idx].value + parameter.value;
+									// Force Float precision before truncating to Int.
+									runtime.Ints[idx].value = (int)(float)sum;
 									break;
 								case VRC.SDKBase.VRC_AvatarParameterDriver.ChangeType.Random:
-									runtime.Ints[idx].value = UnityEngine.Random.Range((int)parameter.valueMin, (int)parameter.valueMax + 1);
+								{
+									int minimum = (int)parameter.valueMin;
+									int maximum = (int)parameter.valueMax;
+									int previous = runtime.Ints[idx].value;
+									bool preventRepeats = minimum <= maximum && field_preventRepeats?.GetValue(parameter) is true;
+									int selected = UnityEngine.Random.Range(minimum, preventRepeats ? maximum : maximum + 1);
+									// VRChat also shifts the roll when the current value is outside the range.
+									runtime.Ints[idx].value = preventRepeats && selected >= previous ? selected + 1 : selected;
 									break;
+								}
 								case VRC.SDKBase.VRC_AvatarParameterDriver.ChangeType.Copy:
 									runtime.Ints[idx].value = (int)runtime.getAdjustedParameterAsFloat(parameter.source, parameter.convertRange, parameter.sourceMin, parameter.sourceMax, parameter.destMin, parameter.destMax);
 									break;
 							}
 						}
 						if (runtime.FloatToIndex.TryGetValue(actualName, out idx)) {
+							var param = runtime.Floats[idx];
+							float value = param.exportedValue;
 							switch (parameter.type) {
 								case VRC.SDKBase.VRC_AvatarParameterDriver.ChangeType.Set:
-									runtime.Floats[idx].exportedValue = parameter.value;
+									value = parameter.value;
 									break;
 								case VRC.SDKBase.VRC_AvatarParameterDriver.ChangeType.Add:
-									runtime.Floats[idx].exportedValue += parameter.value;
+									value += parameter.value;
 									break;
 								case VRC.SDKBase.VRC_AvatarParameterDriver.ChangeType.Random:
-									runtime.Floats[idx].exportedValue = UnityEngine.Random.Range(parameter.valueMin, parameter.valueMax);
+									value = UnityEngine.Random.Range(parameter.valueMin, parameter.valueMax);
 									break;
 								case VRC.SDKBase.VRC_AvatarParameterDriver.ChangeType.Copy:
-									runtime.Floats[idx].exportedValue = runtime.getAdjustedParameterAsFloat(parameter.source, parameter.convertRange, parameter.sourceMin, parameter.sourceMax, parameter.destMin, parameter.destMax);
+									value = runtime.getAdjustedParameterAsFloat(
+										parameter.source,
+										parameter.convertRange,
+										parameter.sourceMin,
+										parameter.sourceMax,
+										parameter.destMin,
+										parameter.destMax
+									);
 									break;
 							}
-							runtime.Floats[idx].value = runtime.Floats[idx].exportedValue;
+							// VRChat suppresses approximately equal float writes from parameter drivers.
+							if (!Mathf.Approximately(param.exportedValue, value)) {
+								param.exportedValue = value;
+							}
 						}
 						if (runtime.BoolToIndex.TryGetValue(actualName, out idx)) {
 							bool newValue;
@@ -1113,6 +1341,11 @@ namespace Lyuma.Av3Emulator.Runtime
 			}
 		}
 		public static void SetupPlayAudio(object x) {
+			if (creatingAnimatorPreviewCopy)
+			{
+				return;
+			}
+
 			Type audioSubType = Type.GetType("VRC.SDKBase.VRC_AnimatorPlayAudio, VRCSDKBase, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null");
 			
 			FieldInfo enterState = audioSubType.GetField("EnterState");
@@ -1141,17 +1374,6 @@ namespace Lyuma.Av3Emulator.Runtime
 				return;
 			}
 
-			int index = runtime.vrcPlayAudios.IndexOf(playAudio);
-			if (index == -1)
-			{
-				index = runtime.vrcPlayAudios.Count;
-				runtime.vrcPlayAudios.Add(playAudio);
-			}
-			if (runtime.DebugDuplicateAnimator != VRCAvatarDescriptor.AnimLayerType.Base && index % 2 == 0)
-			{
-				return; // We add a copy of every state behaviour, which is fine when operations are idempotent, but since these are not, we need to ignore every second SetupEnterState, since those get called on both behaviours in succession.
-			}
-
 			AudioSource audioSource = animator.transform.Find((string)audioSubType.GetField("SourcePath").GetValue(playAudio))?.GetComponent<AudioSource>();
 			if (audioSource == null)
 			{
@@ -1167,23 +1389,23 @@ namespace Lyuma.Av3Emulator.Runtime
 			object applyIfStopped = applySettingsType.GetEnumValues().GetValue(1);
 
 			if (audioSubType.GetField("LoopApplySettings").GetValue(playAudio).ToString() == alwaysApply.ToString() ||
-			    audioSubType.GetField("LoopApplySettings").GetValue(playAudio).ToString() == applyIfStopped.ToString() &&
-			    !audioSource.isPlaying)
+				audioSubType.GetField("LoopApplySettings").GetValue(playAudio).ToString() == applyIfStopped.ToString() &&
+				!audioSource.isPlaying)
 			{
 				audioSource.loop = (bool)audioSubType.GetField("Loop").GetValue(playAudio);
 			}
 
 			if (audioSubType.GetField("PitchApplySettings").GetValue(playAudio).ToString() == alwaysApply.ToString() ||
-			    audioSubType.GetField("PitchApplySettings").GetValue(playAudio).ToString() == applyIfStopped.ToString() &&
-			    !audioSource.isPlaying)
+				audioSubType.GetField("PitchApplySettings").GetValue(playAudio).ToString() == applyIfStopped.ToString() &&
+				!audioSource.isPlaying)
 			{
 				Vector2 pitch = (Vector2)audioSubType.GetField("Pitch").GetValue(playAudio);
 				audioSource.pitch = UnityEngine.Random.Range(pitch.x, pitch.y);
 			}
 			
 			if (audioSubType.GetField("VolumeApplySettings").GetValue(playAudio).ToString() == alwaysApply.ToString() ||
-			    audioSubType.GetField("VolumeApplySettings").GetValue(playAudio).ToString() == applyIfStopped.ToString() &&
-			    !audioSource.isPlaying)
+				audioSubType.GetField("VolumeApplySettings").GetValue(playAudio).ToString() == applyIfStopped.ToString() &&
+				!audioSource.isPlaying)
 			{
 				Vector2 volume = (Vector2)audioSubType.GetField("Volume").GetValue(playAudio);
 				audioSource.volume = UnityEngine.Random.Range(volume.x, volume.y);
@@ -1191,8 +1413,8 @@ namespace Lyuma.Av3Emulator.Runtime
 
 			AudioClip[] clips = (AudioClip[])audioSubType.GetField("Clips").GetValue(playAudio);
 			if (clips.Length > 0 && 
-			    (audioSubType.GetField("ClipsApplySettings").GetValue(playAudio).ToString() == alwaysApply.ToString() ||
-			     audioSubType.GetField("ClipsApplySettings").GetValue(playAudio).ToString() == applyIfStopped.ToString() && !audioSource.isPlaying))
+				(audioSubType.GetField("ClipsApplySettings").GetValue(playAudio).ToString() == alwaysApply.ToString() ||
+				 audioSubType.GetField("ClipsApplySettings").GetValue(playAudio).ToString() == applyIfStopped.ToString() && !audioSource.isPlaying))
 			{
 				AudioClip clip = null;
 				
@@ -1260,17 +1482,6 @@ namespace Lyuma.Av3Emulator.Runtime
 				return;
 			}
 				
-			int index = runtime.vrcPlayAudios.IndexOf(playAudio);
-			if (index == -1)
-			{
-				runtime.vrcPlayAudios.Add(playAudio);
-				index = runtime.vrcPlayAudios.IndexOf(playAudio);
-				if (index % 2 == 0)
-				{
-					return;
-				}
-			}
-
 			AudioSource audioSource = animator.transform.Find((string)audioSubType.GetField("SourcePath").GetValue(playAudio))?.GetComponent<AudioSource>();
 			if (audioSource == null)
 			{
@@ -1308,26 +1519,29 @@ namespace Lyuma.Av3Emulator.Runtime
 				}
 				animator.runtimeAnimatorController = origAnimatorController;
 			}
-			if (MirrorClone) {
-				GameObject.Destroy(MirrorClone.gameObject);
+			if (MirrorClone != null) {
+				GameObject.Destroy(MirrorClone);
 				MirrorClone = null;
+				MirrorCloneRuntime = null;
 			}
-			if (ShadowClone) {
-				GameObject.Destroy(ShadowClone.gameObject);
+			if (ShadowClone != null) {
+				GameObject.Destroy(ShadowClone);
 				ShadowClone = null;
+				ShadowCloneRuntime = null;
 			}
-			if (OriginalSourceClone) {
-				GameObject.Destroy(OriginalSourceClone.gameObject);
+			if (OriginalSourceClone != null) {
+				GameObject.Destroy(OriginalSourceClone.avadesc.gameObject);
 				OriginalSourceClone = null;
 			}
-			foreach (LyumaAv3Runtime clone in NonLocalClones) {
-				GameObject.Destroy(clone.gameObject);
+			foreach (GameObject clone in NonLocalClones) {
+				GameObject.Destroy(clone);
 			}
 			NonLocalClones.Clear();
 		}
 
 		void Awake()
 		{
+			Debug.Log("AWAKE", this);
 			if (AvatarSyncSource != null && OriginalSourceClone == null) {
 				Debug.Log("Awake returning early for " + gameObject.name, this);
 				return;
@@ -1340,26 +1554,42 @@ namespace Lyuma.Av3Emulator.Runtime
 			// Debug.Log("AWOKEN " + gameObject.name, this);
 			attachedAnimators = new HashSet<Animator>();
 			if (AvatarSyncSource == null) {
+				// First time. This is the original avatar object.
 				var oml = GetComponent<UnityEngine.AI.OffMeshLink>();
-				if (oml != null && oml.startTransform != null) {
-					this.emulator = oml.startTransform.GetComponent<LyumaAv3Emulator>();
-					GameObject.DestroyImmediate(oml);
+				if (oml != null) {
+					if (oml.startTransform != null) {
+						this.emulator = oml.startTransform.GetComponent<LyumaAv3Emulator>();
+					}
+					if (oml.endTransform != null) {
+						this.animator = oml.endTransform.GetComponent<Animator>();
+					}
+					UnityEngine.Object.DestroyImmediate(oml);
 				}
-				Transform transform = this.transform;
+				Transform t = this.transform;
 				SourceObjectPath = "";
-				while (transform != null) {
-					SourceObjectPath = "/" + transform.name + SourceObjectPath;
-					transform = transform.parent;
+				while (t != null) {
+					SourceObjectPath = "/" + t.name + SourceObjectPath;
+					t = t.parent;
 				}
 				AvatarSyncSource = this;
-			} else {
+			} else if (AvatarSyncSource == this) {
+				// Duplicated inside the avatar's tree with initial Instantiate.
 				GameObject srcGO = GameObject.Find(SourceObjectPath);
 				if (srcGO == null) {
 					AvatarSyncSource = this;
+					Debug.Log("Destroying self! " + gameObject.name, this);
 					UnityEngine.Object.Destroy(this.gameObject);
 				} else {
 					AvatarSyncSource = srcGO.GetComponent<LyumaAv3Runtime>();
 				}
+			} else {
+				// Outside the avatar's tree: this node was instantiated separately.
+				// Because it was in a separate Instantiate call, the reference to the original copy was not tampered with.
+				Debug.Log("LyumaAv3Runtime " + gameObject.name + " duplicated outside the tree has AvatarSyncSource " + AvatarSyncSource.gameObject.name, this);
+			}
+			if (AvatarSyncSource != this && !IsMirrorClone && !IsShadowClone) {
+				Debug.Log("Non-local clone awoken: " + gameObject.name, this);
+				AvatarSyncSource.NonLocalCloneRuntimes.Add(this);
 			}
 
 			IsLocal = AvatarSyncSource == this;
@@ -1369,32 +1599,47 @@ namespace Lyuma.Av3Emulator.Runtime
 				ViewAnimatorOnlyNoParams = this.emulator.DefaultAnimatorToDebug;
 			}
 
-			animator = GetComponent<Animator>();
+			Debug.Log("Animator for " + gameObject.name + " is " + animator, this);
+			if (animator == null && avadesc != null)
+			{
+				animator = avadesc.gameObject.GetComponent<Animator>();
+				Debug.Log("Found Animator " + animator, animator);
+			}
+			if (animator == null && avadesc != null)
+			{
+				animator = avadesc.gameObject.AddComponent<Animator>();
+				Debug.Log("Create new Animator " + animator, animator);
+			}
 			if (animator == null)
 			{
-				animator = gameObject.AddComponent<Animator>();
+				animator = GetComponent<Animator>();
 			}
-			else if (this.emulator == null || !this.emulator.IsLegacyAwakeUsed())
+			if (animator == null)
 			{
+				Debug.LogError("LyumaAv3Runtime " + gameObject.name + " failed to find Animator in Awake. Disabling component", this);
+				enabled = false;
+				return;
+			}
+			else if (AvatarSyncSource == this && (this.emulator == null || !this.emulator.IsLegacyAwakeUsed())) {
 				// legacy Awake() mode doesn't recreate the Animator for... legacy reasons.
 				// (the assumption is that Awake() runs before the Animator records defaults)
 
 				// But in the new version which uses Start(), we do recreate the Animator.
 				// Supposedly this is needed to workaround some Animator glitch caused by VRCFury
 				// to prevent the animator from baking defaults from before VRCFury build runs.
-				var controller = animator.runtimeAnimatorController;
 				var avatar = animator.avatar;
 				var applyRootMotion = animator.applyRootMotion;
 				var updateMode = animator.updateMode;
 				var cullingMode = animator.cullingMode;
+				var animatorGameObject = animator.gameObject;
 				DestroyImmediate(animator);
-				animator = gameObject.AddComponent<Animator>();
+				animator = animatorGameObject.AddComponent<Animator>();
 				animator.applyRootMotion = applyRootMotion;
 				animator.updateMode = updateMode;
 				animator.cullingMode = cullingMode;
 				animator.avatar = avatar;
-				animator.runtimeAnimatorController = controller;
 			}
+			animatorToTopLevelRuntime.TryAdd(animator, this);
 
 			if (animatorAvatar != null && animator.avatar == null) {
 				animator.avatar = animatorAvatar;
@@ -1409,7 +1654,11 @@ namespace Lyuma.Av3Emulator.Runtime
 			} else if (!VRMode) {
 				TrackingType = TrackingTypeIndex.HeadHands;
 			}
-			avadesc = this.gameObject.GetComponent<VRCAvatarDescriptor>();
+			avadesc = animator.gameObject.GetComponent<VRCAvatarDescriptor>();
+			if (avadesc == null) {
+				Debug.LogError("VRCAvatarDescriptor not found on " + animator.gameObject.name, this);
+				return;
+			}
 			if (avadesc.customEyeLookSettings.eyelidsSkinnedMesh != null) {
 				if (avadesc.customEyeLookSettings.eyelidsBlendshapes.Length > 0) {
 					blinkBlendShapeIdx = avadesc.customEyeLookSettings.eyelidsBlendshapes[0];
@@ -1432,7 +1681,7 @@ namespace Lyuma.Av3Emulator.Runtime
 				}
 			}
 			if (!IsMirrorClone && !IsShadowClone && AvatarSyncSource == this) {
-				convertDynamicBones(this.gameObject);
+				convertDynamicBones(avadesc.gameObject);
 				if (this.emulator != null) {
 					if (this.emulator.DescriptorColliders != DescriptorCollidersSendersHelper.DescriptorExtractionType.None) {
 						if (this.emulator.ForceUpdateDescriptorColliders) {
@@ -1448,32 +1697,78 @@ namespace Lyuma.Av3Emulator.Runtime
 				shouldClone = true;
 			}
 			if (shouldClone && GetComponents<Component>().All(x => x.GetType().Name != "PipelineSaver")) {
-				GameObject cloned = GameObject.Instantiate(gameObject);
+				GameObject cloned = GameObject.Instantiate(avadesc.gameObject);
 				cloned.hideFlags = HideFlags.HideAndDontSave;
 				cloned.SetActive(false);
-				OriginalSourceClone = cloned.GetComponent<LyumaAv3Runtime>();
+				LyumaAv3Runtime[] allRuntimes = cloned.GetComponentsInChildren<LyumaAv3Runtime>();
+				if (allRuntimes.Length >= 1) {
+					// The LyumaAv3Runtime component is inside the GameObject hierarchy we just cloned.
+					if (allRuntimes.Length >= 2) {
+						Debug.LogWarning("Multiple LyumaAv3Runtimes found. Destroying other instances.");
+						for (int i = 1; i < allRuntimes.Length; i++) {
+							UnityEngine.Object.Destroy(allRuntimes[i]);
+						}
+					}
+					OriginalSourceClone = allRuntimes[0];
+					// The Awake function already has logic to calculate AvatarSyncSource using GameObject.Find
+					// OriginalSourceClone.AvatarSyncSource = this; // By not doing this, we keep the destroy check which could be needed.
+				} else {
+					// The LyumaAv3Runtime component is outside. We have to clone it separately.
+					GameObject av3RuntimeGO = GameObject.Instantiate(gameObject);
+					av3RuntimeGO.transform.SetParent(cloned.transform);
+					LyumaAv3Runtime runtime = av3RuntimeGO.GetComponent<LyumaAv3Runtime>();
+					allRuntimes = av3RuntimeGO.GetComponentsInChildren<LyumaAv3Runtime>();
+					if (allRuntimes.Length >= 2) {
+						// We might in the future want a single object with all of the runtimes inside, so make sure to handle this case too.
+						Debug.LogWarning("Multiple LyumaAv3Runtimes found in separate object. Destroying other instances.");
+						runtime = null;
+						for (int i = 0; i < allRuntimes.Length; i++) {
+							if (runtime == null && allRuntimes[i].avadesc == avadesc) {
+								runtime = allRuntimes[i];
+								runtime.AvatarSyncSource = this;
+							} else {
+								UnityEngine.Object.Destroy(allRuntimes[i]);
+							}
+						}
+					}
+					OriginalSourceClone = runtime;
+					// OriginalSourceClone.AvatarSyncSource will already be set to this because it is a separate Instantiate call.
+				}
 				Debug.Log("Spawned a hidden source clone " + OriginalSourceClone, OriginalSourceClone);
 				OriginalSourceClone.OriginalSourceClone = OriginalSourceClone;
 			}
-			foreach (var smr in gameObject.GetComponentsInChildren<SkinnedMeshRenderer>(true)) {
+			foreach (var smr in avadesc.gameObject.GetComponentsInChildren<SkinnedMeshRenderer>(true)) {
 				smr.updateWhenOffscreen = (AvatarSyncSource == this || IsMirrorClone || IsShadowClone);
 			}
-			int desiredLayer = 9;
+			if (shouldClone || IsShadowClone)
+			{
+				var forceShadowMode = IsShadowClone ? UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly : UnityEngine.Rendering.ShadowCastingMode.Off;
+				var hideIfShadowMode = IsShadowClone ? UnityEngine.Rendering.ShadowCastingMode.Off : UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+				foreach (Renderer renderer in avadesc.gameObject.GetComponentsInChildren<Renderer>(true)) {
+					if (renderer.shadowCastingMode == hideIfShadowMode)
+					{
+						renderer.forceRenderingOff = true; // TODO: Needs testing
+					}
+					renderer.shadowCastingMode = forceShadowMode; // ShadowCastingMode.TwoSided isn't accounted for and does not work locally
+				}
+			}
+
+			int desiredLayer = 9; // Player
 			if (AvatarSyncSource == this) {
-				desiredLayer = 10;
+				desiredLayer = 10; // PlayerLocal
 			}
 			if (IsMirrorClone) {
-				desiredLayer = 18;
+				desiredLayer = 18; // MirrorReflection
 			}
 			if (IsShadowClone) {
-				desiredLayer = 9; // the Shadowclone is always on playerLocal and never on UI Menu
+				desiredLayer = 10; // the Shadowclone is always on playerLocal and never on UI Menu
 			}
-			if (gameObject.layer != 12 || desiredLayer == 18) {
-				gameObject.layer = desiredLayer;
+			if (avadesc.gameObject.layer != 12 || desiredLayer == 18 || IsShadowClone) {
+				avadesc.gameObject.layer = desiredLayer;
 			}
-			allTransforms = gameObject.GetComponentsInChildren<Transform>(true);
+			allTransforms = avadesc.gameObject.GetComponentsInChildren<Transform>(true);
 			foreach (Transform t in allTransforms) {
-				if (t.gameObject.layer != 12 || desiredLayer == 18) {
+				if (t.gameObject.layer != 12 || desiredLayer == 18 || IsShadowClone) {
 					t.gameObject.layer = desiredLayer;
 				}
 			}
@@ -1496,15 +1791,15 @@ namespace Lyuma.Av3Emulator.Runtime
 
 			AvatarHeight = avadesc.ViewPosition.y;
 			DefaultViewPosition = avadesc.ViewPosition;
-			DefaultAvatarScale = gameObject.transform.localScale;
+			DefaultAvatarScale = avadesc.gameObject.transform.localScale;
 
-			ParentConstraints = gameObject.GetComponentsInChildren<ParentConstraint>(true)
+			ParentConstraints = avadesc.gameObject.GetComponentsInChildren<ParentConstraint>(true)
 				.Select(constraint => (constraint, constraint.translationOffsets.Select(offset =>
 				{
 					Vector3 lossyScale = constraint.transform.lossyScale;
 					return new Vector3(offset.x / lossyScale.x, offset.y / lossyScale.y, offset.z / lossyScale.z); // We want offsets to be in world space;
 				}).ToArray())).ToArray();
-			ClothComponents = gameObject.GetComponentsInChildren<Cloth>(true).ToArray();
+			ClothComponents = avadesc.gameObject.GetComponentsInChildren<Cloth>(true).ToArray();
 
 			if (this.IsMirrorClone || this.IsShadowClone)
 			{
@@ -1515,16 +1810,16 @@ namespace Lyuma.Av3Emulator.Runtime
 				contactPlayerId = globalContactPlayerId++;
 			}
 
-			if (this.emulator.EnablePlayerContactPermissions)
+			if (this.emulator != null && this.emulator.EnablePlayerContactPermissions)
 			{
-				ContactBase[] contacts = gameObject.GetComponentsInChildren<ContactBase>(true).ToArray();
+				ContactBase[] contacts = avadesc.gameObject.GetComponentsInChildren<ContactBase>(true).ToArray();
 				if (!IsLocal)
 				{
 					foreach (ContactBase contact in contacts)
 					{
 						if (contact is ContactReceiver receiver)
 						{
-							if (receiver.localOnly) GameObject.DestroyImmediate(contact);
+							if (receiver.localOnly) UnityEngine.Object.DestroyImmediate(contact);
 						}
 					}
 				}
@@ -1544,14 +1839,14 @@ namespace Lyuma.Av3Emulator.Runtime
 			if (AvatarSyncSource == this && GetComponents<Component>().All(x => x.GetType().Name != "PipelineSaver"))
 			{
 				OriginalSourceClone.IsMirrorClone = true;
-				MirrorClone = GameObject.Instantiate(OriginalSourceClone.gameObject).GetComponent<LyumaAv3Runtime>();
-				MirrorClone.gameObject.hideFlags = HideFlags.NotEditable;
+				MirrorClone = GameObject.Instantiate(OriginalSourceClone.avadesc.gameObject);
+				MirrorClone.hideFlags = HideFlags.NotEditable;
 				MirrorClone.GetComponent<Animator>().avatar = null;
 				OriginalSourceClone.IsMirrorClone = false;
-				GameObject o = MirrorClone.gameObject;
-				o.name = gameObject.name + " (MirrorReflection)";
-				o.SetActive(true);
-				allMirrorTransforms = MirrorClone.gameObject.GetComponentsInChildren<Transform>(true);
+				MirrorClone.name = avadesc.gameObject.name + " (MirrorReflection)";
+				MirrorClone.SetActive(true);
+				MirrorCloneRuntime = GetRuntimeForAnimator(MirrorClone.GetComponent<Animator>());
+				allMirrorTransforms = MirrorClone.GetComponentsInChildren<Transform>(true);
 				foreach (Transform t in allMirrorTransforms)
 				{
 					foreach (Component component in t.GetComponents<Component>().Reverse())
@@ -1572,14 +1867,14 @@ namespace Lyuma.Av3Emulator.Runtime
 			}
 			if (AvatarSyncSource == this && GetComponents<Component>().All(x => x.GetType().Name != "PipelineSaver")) {
 				OriginalSourceClone.IsShadowClone = true;
-				ShadowClone = GameObject.Instantiate(OriginalSourceClone.gameObject).GetComponent<LyumaAv3Runtime>();
-				ShadowClone.gameObject.hideFlags = HideFlags.NotEditable;
+				ShadowClone = GameObject.Instantiate(OriginalSourceClone.avadesc.gameObject);
+				ShadowClone.hideFlags = HideFlags.NotEditable;
 				ShadowClone.GetComponent<Animator>().avatar = null;
 				OriginalSourceClone.IsShadowClone = false;
-				GameObject o = ShadowClone.gameObject;
-				o.name = gameObject.name + " (ShadowClone)";
-				o.SetActive(true);
-				allShadowTransforms = ShadowClone.gameObject.GetComponentsInChildren<Transform>(true);
+				ShadowClone.name = avadesc.gameObject.name + " (ShadowClone)";
+				ShadowClone.SetActive(true);
+				ShadowCloneRuntime = GetRuntimeForAnimator(ShadowClone.GetComponent<Animator>());
+				allShadowTransforms = ShadowClone.GetComponentsInChildren<Transform>(true);
 				foreach (Transform t in allShadowTransforms)
 				{
 					foreach(Component component in t.GetComponents<Component>().Reverse())
@@ -1587,15 +1882,6 @@ namespace Lyuma.Av3Emulator.Runtime
 						{
 							DestroyImmediate(component);
 						}
-						else if (component.GetType() == typeof(SkinnedMeshRenderer) || component.GetType() == typeof(MeshRenderer))
-						{
-							Renderer renderer = component as Renderer;
-							renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly; // ShadowCastingMode.TwoSided isn't accounted for and does not work locally
-						}
-				}
-
-				foreach (Renderer renderer in gameObject.GetComponentsInChildren<Renderer>(true)) {
-					renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; // ShadowCastingMode.TwoSided isn't accounted for and does not work locally
 				}
 			}
 		}
@@ -1608,18 +1894,32 @@ namespace Lyuma.Av3Emulator.Runtime
 
 		private void InitializeAnimator()
 		{
+			legacyEyelidGraphStarted = false;
+			Debug.Log("INITIALIZE ANIMATOR", this);
 			ResetAvatar = false;
 			PrevAnimatorToDebug = (char)(int)DebugDuplicateAnimator;
 			ViewAnimatorOnlyNoParams = DebugDuplicateAnimator;
 
-			animator = GetOrAddComponent<Animator>(this.gameObject);
+			if (avadesc == null)
+			{
+				return;
+			}
+			if (animator == null) 
+			{
+				animator = avadesc.gameObject.GetComponent<Animator>();
+				if (animator == null)
+				{
+					animator = avadesc.gameObject.AddComponent<Animator>();
+					animatorToTopLevelRuntime.TryAdd(animator, this);
+				}
+			}
 			animator.avatar = animatorAvatar;
 			animator.applyRootMotion = false;
 			animator.updateMode = AnimatorUpdateMode.Normal;
 			animator.cullingMode = (this == AvatarSyncSource || IsMirrorClone || IsShadowClone) ? AnimatorCullingMode.AlwaysAnimate : AnimatorCullingMode.CullCompletely;
 			animator.runtimeAnimatorController = null;
 
-			avadesc = this.gameObject.GetComponent<VRCAvatarDescriptor>();
+			avadesc = animator.gameObject.GetComponent<VRCAvatarDescriptor>();
 			IKTrackingOutputData.ViewPosition = avadesc.ViewPosition;
 			IKTrackingOutputData.AvatarScaleFactorGuess = IKTrackingOutputData.ViewPosition.magnitude / BASE_HEIGHT; // mostly guessing...
 			IKTrackingOutputData.HeadRelativeViewPosition = IKTrackingOutputData.ViewPosition;
@@ -1733,7 +2033,7 @@ namespace Lyuma.Av3Emulator.Runtime
 			foreach (Animator anim in animators)
 			{
 				attachedAnimators.Add(anim);
-				animatorToTopLevelRuntime.Add(anim, this);
+				animatorToTopLevelRuntime.TryAdd(anim, this);
 			}
 
 			Dictionary<string, float> stageNameToValue = EarlyRefreshExpressionParameters();
@@ -1757,7 +2057,7 @@ namespace Lyuma.Av3Emulator.Runtime
 				RuntimeAnimatorController ac = null;
 				AvatarMask mask = null;
 				if (vrcAnimLayer.isDefault) {
-					ac = animLayerToDefaultController[vrcAnimLayer.type];
+					ac = animLayerToDefaultController.GetValueOrDefault(vrcAnimLayer.type);
 				} else
 				{
 					ac = vrcAnimLayer.animatorController;
@@ -1779,7 +2079,10 @@ namespace Lyuma.Av3Emulator.Runtime
 					continue;
 				}
 				allControllers[vrcAnimLayer.type] = ac;
+				creatingAnimatorPreviewCopy = i <= dupeOffset; // SetupPlayAudio is called during playable creation.
 				AnimatorControllerPlayable humanAnimatorPlayable = AnimatorControllerPlayable.Create(playableGraph, ac);
+				creatingAnimatorPreviewCopy = false;
+
 				PlayableBlendingState pbs = new PlayableBlendingState();
 				for (int j = 0; j < humanAnimatorPlayable.GetLayerCount(); j++)
 				{
@@ -1907,10 +2210,9 @@ namespace Lyuma.Av3Emulator.Runtime
 				{
 					stageId++; // one-indexed
 					bool networkSynced = true;
-					FieldInfo field = stageParam.GetType().GetField("networkSynced");
-					if (field != null)
+					if (field_networkSynced != null)
 					{
-						networkSynced = (bool) field.GetValue(stageParam);
+						networkSynced = (bool) field_networkSynced.GetValue(stageParam);
 					}
 					if (stageParam.name == null || stageParam.name.Length == 0) {
 						continue;
@@ -1934,6 +2236,8 @@ namespace Lyuma.Av3Emulator.Runtime
 						param.value = (int)lastDefault;
 						param.lastValue = null;
 						IntToIndex[param.name] = Ints.Count;
+						ReadSyncSettings(stageParam, out param.bitWidth, out param.signed, out param.lerpDuration);
+						param.lerpTarget = param.lerpCurrent = param.value;
 						Ints.Add(param);
 					}
 					else if ((int)stageParam.valueType == 1)
@@ -1946,6 +2250,8 @@ namespace Lyuma.Av3Emulator.Runtime
 						param.exportedValue = lastDefault;
 						param.lastValue = null;
 						FloatToIndex[param.name] = Floats.Count;
+						ReadSyncSettings(stageParam, out param.bitWidth, out param.signed, out param.lerpDuration);
+						param.lerpTarget = param.lerpCurrent = lastDefault;
 						Floats.Add(param);
 					}
 					else if ((int)stageParam.valueType == 2)
@@ -2055,19 +2361,44 @@ namespace Lyuma.Av3Emulator.Runtime
 		}
 
 		void CreateAv3MenuComponent() {
+			if (avadesc.gameObject != gameObject)
+			{
+				if (avadesc.gameObject.GetComponent<LyumaAv3EmulatorAvatarSelect>() == null) {
+					LyumaAv3EmulatorAvatarSelect sel = avadesc.gameObject.AddComponent<LyumaAv3EmulatorAvatarSelect>();
+					sel.doubleClickToOpen = this;
+					if (addRuntimeDelegate != null) {
+						addRuntimeDelegate(sel);
+					}
+				}
+			}
 			foreach (var comp in avadesc.gameObject.GetComponents<GestureManagerAv3Menu>()) {
 				UnityEngine.Object.Destroy(comp);
 			}
 			foreach (var comp in avadesc.gameObject.GetComponents<LyumaAv3Menu>()) {
 				UnityEngine.Object.Destroy(comp);
 			}
-			LyumaAv3Menu mainMenu;
-			mainMenu = avadesc.gameObject.AddComponent<GestureManagerAv3Menu>();
-			if (emulator != null) {
-				mainMenu.useLegacyMenu = emulator.disableRadialMenu;
+			foreach (var comp in gameObject.GetComponents<GestureManagerAv3Menu>()) {
+				UnityEngine.Object.Destroy(comp);
 			}
-			mainMenu.Runtime = this;
-			mainMenu.RootMenu = avadesc.expressionsMenu;
+			foreach (var comp in gameObject.GetComponents<LyumaAv3Menu>()) {
+				UnityEngine.Object.Destroy(comp);
+			}
+			for (int i = 0; i < 2; i++) {
+				LyumaAv3Menu mainMenu = gameObject.AddComponent<GestureManagerAv3Menu>();
+				if (emulator != null) {
+					mainMenu.useLegacyMenu = emulator.disableRadialMenu;
+				}
+				mainMenu.IsMenuOpen = (i == 1);
+				mainMenu.Runtime = this;
+				mainMenu.RootMenu = avadesc.expressionsMenu;
+
+				if (avadesc.gameObject != gameObject)
+				{
+					LyumaAv3Menu mainMenu2 = avadesc.gameObject.AddComponent<GestureManagerAv3Menu>();
+					mainMenu2.ControllingMenu = mainMenu;
+					mainMenu2.Runtime = this;
+				}
+			}
 		}
 
 
@@ -2081,10 +2412,10 @@ namespace Lyuma.Av3Emulator.Runtime
 				return;
 			}
 			if (MirrorClone != null) {
-				allMirrorTransforms = MirrorClone.gameObject.GetComponentsInChildren<Transform>(true);
+				allMirrorTransforms = MirrorClone.GetComponentsInChildren<Transform>(true);
 			}
 			if (ShadowClone != null) {
-				allShadowTransforms = ShadowClone.gameObject.GetComponentsInChildren<Transform>(true);
+				allShadowTransforms = ShadowClone.GetComponentsInChildren<Transform>(true);
 			}
 			List<(MeshRenderer, MeshRenderer, MeshRenderer)> renderers = new List<(MeshRenderer, MeshRenderer, MeshRenderer)>();
 			List<(SkinnedMeshRenderer, SkinnedMeshRenderer, SkinnedMeshRenderer)> skinnedRenderers = new List<(SkinnedMeshRenderer, SkinnedMeshRenderer, SkinnedMeshRenderer)>();
@@ -2162,19 +2493,24 @@ namespace Lyuma.Av3Emulator.Runtime
 				// Experimental. Attempt to reproduce the 1-frame desync in some cases between normal and mirror copy.
 				NormalUpdate();
 			}
+			// Update can write tracking values before the Animator samples a new graph.
+			// Wait for the first playing LateUpdate so it starts with the authored eyelid weights.
+			if (!legacyEyelidGraphStarted && playableGraph.IsValid() && playableGraph.IsPlaying()) {
+				legacyEyelidGraphStarted = true;
+			}
 			UpdateVisemeBlendShapes();
 			if(animator != null && this == AvatarSyncSource && !IsMirrorClone && !IsShadowClone) {
 				if (MirrorClone != null) {
-					MirrorClone.gameObject.SetActive(true);
-					MirrorClone.transform.localRotation = transform.localRotation;
-					MirrorClone.transform.localScale = transform.localScale;
-					MirrorClone.transform.position = transform.position + (DebugOffsetMirrorClone ? new Vector3(0.0f, 1.3f * avadesc.ViewPosition.y, 0.0f) : Vector3.zero);
+					MirrorClone.SetActive(true);
+					MirrorClone.transform.localRotation = avadesc.transform.localRotation;
+					MirrorClone.transform.localScale = avadesc.transform.localScale;
+					MirrorClone.transform.position = avadesc.transform.position + (DebugOffsetMirrorClone ? new Vector3(0.0f, 1.3f * avadesc.ViewPosition.y, 0.0f) : Vector3.zero);
 				}
 				if (ShadowClone != null) {
-					ShadowClone.gameObject.SetActive(true);
-					ShadowClone.transform.localRotation = transform.localRotation;
-					ShadowClone.transform.localScale = transform.localScale;
-					ShadowClone.transform.position = transform.position;
+					ShadowClone.SetActive(true);
+					ShadowClone.transform.localRotation = avadesc.transform.localRotation;
+					ShadowClone.transform.localScale = avadesc.transform.localScale;
+					ShadowClone.transform.position = avadesc.transform.position;
 				}
 				if (rendererCache == null || rendererCache.Length == 0) {
 					SetupCloneCaches();
@@ -2182,7 +2518,7 @@ namespace Lyuma.Av3Emulator.Runtime
 				foreach (Transform[] allXTransforms in new Transform[][]{allMirrorTransforms, allShadowTransforms}) {
 					if (allXTransforms != null) {
 						for(int i = 0; i < allTransforms.Length && i < allXTransforms.Length; i++) {
-							if (allXTransforms[i] == null || allTransforms[i] == this.transform) {
+							if (allXTransforms[i] == null || allTransforms[i] == avadesc.transform) {
 								continue;
 							}
 							if (allTransforms[i].localPosition == allTransforms[i].localPosition) {
@@ -2194,7 +2530,7 @@ namespace Lyuma.Av3Emulator.Runtime
 								allXTransforms[i].localRotation = allTransforms[i].localRotation;
 							}
 							if(allTransforms[i] == head && EnableHeadScaling) {
-								allXTransforms[i].localScale = new Vector3(1.0f, 1.0f, 1.0f);
+								allXTransforms[i].localScale = defaultHeadScale; // TODO: Needs testing
 							} else {
 								if (allTransforms[i].localScale == allTransforms[i].localScale) {
 									// self-comparison to prevent copying NaN. See issue #215
@@ -2259,14 +2595,14 @@ namespace Lyuma.Av3Emulator.Runtime
 
 		public void PreCullVisualOffset(Camera cam) {
 			if (!IsCurrentlyVisuallyOffset) {
-				SavedPosition = transform.position;
-				transform.position += VisualOffset;
+				SavedPosition = avadesc.transform.position;
+				avadesc.transform.position += VisualOffset;
 				IsCurrentlyVisuallyOffset = true;
 			}
 		}
 		public void PostRenderVisualOffset(Camera cam) {
 			if (IsCurrentlyVisuallyOffset) {
-				transform.position = SavedPosition;
+				avadesc.transform.position = SavedPosition;
 				IsCurrentlyVisuallyOffset = false;
 			}
 		}
@@ -2314,7 +2650,9 @@ namespace Lyuma.Av3Emulator.Runtime
 			if (BlinkRate > 0.99999f) {
 				blink = true;
 			}
-			if (avadesc.customEyeLookSettings.eyelidType == VRCAvatarDescriptor.EyelidType.Blendshapes && avadesc.customEyeLookSettings.eyelidsSkinnedMesh != null) {
+			if (avadesc.customEyeLookSettings.eyelidType == VRCAvatarDescriptor.EyelidType.Blendshapes &&
+				avadesc.customEyeLookSettings.eyelidsSkinnedMesh != null &&
+				(IsMirrorClone || IsShadowClone || (legacyEyelidGraphStarted && playableGraph.IsValid()))) {
 				if (blinkBlendShapeIdx != -1) {
 					avadesc.customEyeLookSettings.eyelidsSkinnedMesh.SetBlendShapeWeight(blinkBlendShapeIdx, blink ? 100.0f : 0.0f);
 				}
@@ -2428,10 +2766,6 @@ namespace Lyuma.Av3Emulator.Runtime
 				playableGraph.Play();
 			}
 			frameIndex += 1;
-			if (animator == null)
-			{
-				animator = GetOrAddComponent<Animator>(this.gameObject);
-			}
 			if (broadcastStartNextFrame) {
 				Debug.Log("BROADCASTING START!");
 				broadcastStartNextFrame = false;
@@ -2502,6 +2836,7 @@ namespace Lyuma.Av3Emulator.Runtime
 				isResettingHold = true;
 			}
 			if (isResetting && !ResetAndHold) {
+				Debug.Log("Resetting!!!", this);
 				if (attachedAnimators == null) {
 					if (AvatarSyncSource == this) {
 						AvatarSyncSource = null;
@@ -2516,6 +2851,10 @@ namespace Lyuma.Av3Emulator.Runtime
 				isResetting = false;
 				isResettingHold = false;
 				frameIndex = 0;
+			}
+			if (animator == null)
+			{
+				return;
 			}
 			if (PrevAnimatorToDebug != (char)(int)DebugDuplicateAnimator || ResetAvatar || attachedAnimators == null) {
 				actionIndex = fxIndex = gestureIndex = additiveIndex = sittingIndex = ikposeIndex = tposeIndex = -1;
@@ -2567,8 +2906,6 @@ namespace Lyuma.Av3Emulator.Runtime
 					}
 					head.localScale = EnableHeadScaling ? new Vector3(0.0001f, 0.0001f, 0.0001f) : defaultHeadScale; // head bone is set to 0.0001 locally (not multiplied
 
-					Type headChopType = Type.GetType("VRC.SDK3.Avatars.Components.VRCHeadChop, VRCSDK3A, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null");
-					Type headChopBoneType = Type.GetType("VRC.SDK3.Avatars.Components.VRCHeadChop+HeadChopBone, VRCSDK3A, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null");
 					if (headChopType != null)
 					{
 						Vector3 div(Vector3 x, Vector3 y) => new Vector3(x.x / y.x, x.y / y.y, x.z / y.z);
@@ -2580,11 +2917,11 @@ namespace Lyuma.Av3Emulator.Runtime
 							headChopData = new Dictionary<Transform, HeadChopDataStorage>();
 							for (var i = 0; i < headChops.Length; i++)
 							{
-								object[] bones = (object[]) headChopType.GetField("targetBones").GetValue(headChops[i]);
+								object[] bones = (object[]) field_headChop_targetBones.GetValue(headChops[i]);
 								for (var j = 0; j < bones.Length; j++)
 								{
 									object bone = bones[j];
-									Transform t = (Transform)headChopBoneType.GetField("transform").GetValue(bone);
+									Transform t = (Transform)field_headChopBone_transform.GetValue(bone);
 									if (t == null) continue;
 									headChopData[t] = new HeadChopDataStorage()
 									{
@@ -2599,15 +2936,15 @@ namespace Lyuma.Av3Emulator.Runtime
 						for (var i = 0; i < headChops.Length; i++)
 						{
 							object headChop = headChops[i];
-							object[] bones = (object[]) headChopType.GetField("targetBones").GetValue(headChops[i]);
+							object[] bones = (object[]) field_headChop_targetBones.GetValue(headChops[i]);
 							for (var j = 0; j < bones.Length; j++)
 							{
 								object bone = bones[j];
-								Transform t = (Transform)headChopBoneType.GetField("transform").GetValue(bone);
+								Transform t = (Transform)field_headChopBone_transform.GetValue(bone);
 								if (t == null) continue;
-								bool canApply = (bool)headChopBoneType.GetMethod("CanApply").Invoke(bone, new object[] { VRMode });
-								float scaleFactor = (float)headChopBoneType.GetField("scaleFactor").GetValue(bone);
-								float globalScaleFactor = (float)headChopType.GetField("globalScaleFactor").GetValue(headChops[i]);
+								bool canApply = (bool)method_headChopBone_CanApply.Invoke(bone, new object[] { VRMode });
+								float scaleFactor = (float)field_headChopBone_scaleFactor.GetValue(bone);
+								float globalScaleFactor = (float)field_headChop_globalScaleFactor.GetValue(headChops[i]);
 								
 								float desiredScaleFactor = scaleFactor * globalScaleFactor;
 
@@ -2642,10 +2979,14 @@ namespace Lyuma.Av3Emulator.Runtime
 			if (DisableMirrorAndShadowClones && (MirrorClone != null || ShadowClone != null)) {
 				allMirrorTransforms = null;
 				allShadowTransforms = null;
-				GameObject.Destroy(MirrorClone.gameObject);
+				GameObject.Destroy(MirrorClone);
 				MirrorClone = null;
-				GameObject.Destroy(ShadowClone.gameObject);
+				MirrorCloneRuntime = null;
+				GameObject.Destroy(ShadowClone);
 				ShadowClone = null;
+				ShadowCloneRuntime = null;
+				skinnedRendererCache = null;
+				rendererCache = null;
 			}
 			if (!DisableMirrorAndShadowClones && !IsMirrorClone && !IsShadowClone && MirrorClone == null && ShadowClone == null && AvatarSyncSource == this) {
 				CreateMirrorClone();
@@ -2675,7 +3016,10 @@ namespace Lyuma.Av3Emulator.Runtime
 					OSCController = null;
 				}
 				if (OSCController == null && EnableAvatarOSC) {
-					osc = GetOrAddComponent<LyumaAv3Osc>(emulator.gameObject);
+					osc = emulator.gameObject.GetComponent<LyumaAv3Osc>();
+					if (osc == null) {
+						osc = emulator.gameObject.AddComponent<LyumaAv3Osc>();
+					}
 					osc.openSocket = true;
 					osc.avatarDescriptor = avadesc;
 					osc.enabled = true;
@@ -2692,12 +3036,12 @@ namespace Lyuma.Av3Emulator.Runtime
 					OriginalSourceClone.IsOnFriendsList = emulator.ClonesAreOnFriendsList;
 				}
 				OriginalSourceClone.VisualOffset = AvatarSyncSource.CloneCount * new Vector3(0.4f, 0.0f, 0.4f);
-				GameObject go = GameObject.Instantiate(OriginalSourceClone.gameObject);
+				GameObject go = GameObject.Instantiate(OriginalSourceClone.animator.gameObject);
 				go.hideFlags = 0;
 				go.name = go.name.Substring(0, go.name.Length - 7) + " (Non-Local " + AvatarSyncSource.CloneCount + ")";
 				go.SetActive(true);
 				OriginalSourceClone.VisualOffset = new Vector3(0,0,0);
-				NonLocalClones.Add(go.GetComponent<LyumaAv3Runtime>());
+				NonLocalClones.Add(go);
 			}
 			NonLocalSyncInterval = AvatarSyncSource.NonLocalSyncInterval;
 			if (nextUpdateTime == 0.0f) {
@@ -2707,28 +3051,51 @@ namespace Lyuma.Av3Emulator.Runtime
 			if (AvatarSyncSource != this && !IsMirrorClone && !IsShadowClone) {
 				IKSyncRadialMenu = AvatarSyncSource.IKSyncRadialMenu;
 				LyumaAv3Menu[] menus = AvatarSyncSource.GetComponents<LyumaAv3Menu>();
-				for (int i = 0; i < Ints.Count; i++) {
-					if (ParameterNames.Contains(Ints[i].name)) {
-						// Simulate IK sync of open gesture parameter.
-						if (ShouldSyncThisFrame || (IKSyncRadialMenu && menus.Length >= 1 && menus[0].IsControlIKSynced(Ints[i].name))
-								|| (IKSyncRadialMenu && menus.Length >= 2 && menus[1].IsControlIKSynced(Ints[i].name))) {
-							if (AvatarSyncSource.Ints[i].synced)
+				for (int i = 0; i < Ints.Count; i++)
+				{
+					if (ParameterNames.Contains(Ints[i].name))
+					{
+						bool isIK = IsIKSynced(menus, Ints[i].name);
+						if ((ShouldSyncThisFrame || isIK) && AvatarSyncSource.Ints[i].synced)
+						{
+							var p = Ints[i];
+							int target = QuantizeInt(AvatarSyncSource.Ints[i].value, p.bitWidth, p.signed);
+
+							if (isIK || p.lerpDuration <= 0f)
 							{
-								Ints[i].value = ClampByte(AvatarSyncSource.Ints[i].value);
+								p.value = target;
+								p.lerpCurrent = target;
+								p.lerpSpeed = 0f;
 							}
+							else if (target != p.lerpTarget)
+							{
+								p.lerpSpeed = Mathf.Abs(target - p.lerpCurrent) / p.lerpDuration;
+							}
+							p.lerpTarget = target;
 						}
 					}
 				}
-				for (int i = 0; i < Floats.Count; i++) {
-					if (ParameterNames.Contains(Floats[i].name)) {
+				for (int i = 0; i < Floats.Count; i++)
+				{
+					if (ParameterNames.Contains(Floats[i].name))
+					{
+						bool isIK = IsIKSynced(menus, Floats[i].name);
 						// Simulate IK sync of open gesture parameter.
-						if (ShouldSyncThisFrame || (IKSyncRadialMenu && menus.Length >= 1 && menus[0].IsControlIKSynced(Floats[i].name))
-								|| (IKSyncRadialMenu && menus.Length >= 2 && menus[1].IsControlIKSynced(Floats[i].name))) {
-							if (AvatarSyncSource.Floats[i].synced)
+						if ((ShouldSyncThisFrame || isIK) && AvatarSyncSource.Floats[i].synced)
+						{
+							var f = Floats[i];
+							float target = QuantizeFloat(AvatarSyncSource.Floats[i].exportedValue, f.bitWidth, f.signed);
+							float duration = f.lerpDuration >= 0f ? f.lerpDuration : NonLocalSyncInterval;
+							if (isIK || duration <= 0f)
 							{
-								Floats[i].exportedValue = ClampAndQuantizeFloat(AvatarSyncSource.Floats[i].exportedValue);
-								Floats[i].value = Floats[i].exportedValue;
+								f.exportedValue = target;
+								f.lerpSpeed = 0f;
 							}
+							else if (target != f.lerpTarget)
+							{
+								f.lerpSpeed = Mathf.Abs(target - f.exportedValue) / duration;
+							}
+							f.lerpTarget = target;
 						}
 					}
 				}
@@ -2742,6 +3109,21 @@ namespace Lyuma.Av3Emulator.Runtime
 						}
 					}
 				}
+
+				foreach (var f in Floats)
+				{
+					if (f.lerpSpeed > 0f && f.exportedValue != f.lerpTarget)
+						f.exportedValue = Mathf.MoveTowards(f.exportedValue, f.lerpTarget, f.lerpSpeed * Time.deltaTime);
+				}
+				foreach (var p in Ints)
+				{
+					if (p.lerpSpeed > 0f && p.lerpCurrent != p.lerpTarget)
+					{
+						p.lerpCurrent = Mathf.MoveTowards(p.lerpCurrent, p.lerpTarget, p.lerpSpeed * Time.deltaTime);
+						p.value = Mathf.RoundToInt(p.lerpCurrent);
+					}
+				}
+
 				if (ShouldSyncThisFrame) {
 					nextUpdateTime = Time.time + NonLocalSyncInterval;
 				}
@@ -2791,6 +3173,7 @@ namespace Lyuma.Av3Emulator.Runtime
 				PreviewMode = AvatarSyncSource.PreviewMode;
 				InStation = AvatarSyncSource.InStation;
 				EnableAvatarScaling = AvatarSyncSource.EnableAvatarScaling;
+				TestExtremeAvatarScaling = AvatarSyncSource.TestExtremeAvatarScaling;
 				AvatarHeight = AvatarSyncSource.AvatarHeight;
 			}
 			
@@ -2819,19 +3202,38 @@ namespace Lyuma.Av3Emulator.Runtime
 					Floats[i].lastExpressionValue_ = Floats[i].expressionValue;
 				}
 				if (ParameterNames.Contains(Floats[i].name) && Floats[i].synced) {
-					if (locally8bitQuantizedFloats) {
-						Floats[i].exportedValue = ClampAndQuantizeFloat(Floats[i].exportedValue);
-					} else {
-						Floats[i].exportedValue = ClampFloatOnly(Floats[i].exportedValue);
+					if (locally8bitQuantizedFloats && AvatarSyncSource == this)
+					{
+						Floats[i].exportedValue = QuantizeFloat(Floats[i].exportedValue, Floats[i].bitWidth, Floats[i].signed);
+					}
+					else
+					{
+						Floats[i].exportedValue = ClampFloatRange(Floats[i].exportedValue, Floats[i].signed);
 					}
 				}
-				if (ParameterNames.Contains(Floats[i].name)) {
-					Floats[i].value = Floats[i].exportedValue;
+				if (ParameterNames.Contains(Floats[i].name))
+				{
+					var f = Floats[i];
+					if (AvatarSyncSource == this && f.lerpDuration > 0f)
+					{
+						if (f.exportedValue != f.lerpTarget)
+						{
+							f.lerpSpeed = Mathf.Abs(f.exportedValue - f.lerpCurrent) / f.lerpDuration;
+							f.lerpTarget = f.exportedValue;
+						}
+						f.lerpCurrent = Mathf.MoveTowards(f.lerpCurrent, f.lerpTarget, f.lerpSpeed * Time.deltaTime);
+						f.value = f.lerpCurrent;
+					}
+					else
+					{
+						f.value = f.exportedValue;
+						f.lerpCurrent = f.value;
+					}
 				}
 			}
 			for (int i = 0; i < Ints.Count; i++) {
 				if (ParameterNames.Contains(Ints[i].name) && Ints[i].synced) {
-					Ints[i].value = ClampByte(Ints[i].value);
+					Ints[i].value = QuantizeInt(Ints[i].value, Ints[i].bitWidth, Ints[i].signed);
 				}
 			}
 			if (Seated != PrevSeated && sittingIndex >= 0 && playableBlendingStates[sittingIndex] != null)
@@ -2914,15 +3316,15 @@ namespace Lyuma.Av3Emulator.Runtime
 			IsLocal = AvatarSyncSource == this;
 			float scale = 1.0f;
 			if (EnableAvatarScaling) {
-				scale = AvatarHeight / DefaultViewPosition.y;
+				scale = (TestExtremeAvatarScaling ? AvatarHeight * AvatarHeight : AvatarHeight) / DefaultViewPosition.y;
 			}
 
-			Vector3 oldScale = gameObject.transform.localScale;
+			Vector3 oldScale = avadesc.transform.localScale;
 			
-			gameObject.transform.localScale = DefaultAvatarScale * scale;
+			avadesc.transform.localScale = DefaultAvatarScale * scale;
 			avadesc.ViewPosition = DefaultViewPosition * scale;
 
-			bool scaleChanged = oldScale != gameObject.transform.localScale;
+			bool scaleChanged = oldScale != avadesc.transform.localScale;
 			
 			if (emulator.DisableParentConstraintOffsetScaling)
 			{
@@ -2970,6 +3372,16 @@ namespace Lyuma.Av3Emulator.Runtime
 							AnimatorControllerParameterType outType = parameterTypes[param.name];
 							SetTypeWithMismatch(playable, paramid, param.value, outType);
 							// playable.SetFloat(paramid, param.value);
+
+							if (param.lerpSpeed > 0f && !playable.IsParameterControlledByCurve(paramid))
+							{
+								Dictionary<int, float> cache = playableParamterFloats[whichcontroller];
+
+								if (cache.ContainsKey(paramid))
+								{
+									cache[paramid] = (float)GetTypeWithMismatch(playable, paramid, outType, AnimatorControllerParameterType.Float);
+								}
+							}
 						}
 					}
 				}
@@ -3247,31 +3659,15 @@ namespace Lyuma.Av3Emulator.Runtime
 
 		float getObjectFloat(object o) {
 			switch (o) {
-				// case bool b:
-				//     return b ? 1.0f : 0.0f;
-				// case int i:
-				//     return (float)i;
-				// case long l:
-				//     return (float)l;
 				case float f:
 					return f;
-				// case double d:
-				//     return (float)d;
 			}
 			return 0.0f;
 		}
 		int getObjectInt(object o) {
 			switch (o) {
-				// case bool b:
-				//     return b ? 1 : 0;
 				case int i:
 					return i;
-				// case long l:
-				//     return (int)l;
-				// case float f:
-				//     return (int)f;
-				// case double d:
-				//     return (int)d;
 			}
 			return 0;
 		}
@@ -3281,12 +3677,6 @@ namespace Lyuma.Av3Emulator.Runtime
 					return b;
 				case int i:
 					return i == 1;
-				// case long l:
-				//     return l == 1;
-				// case float f:
-				//     return f == 1.0f;
-				// case double d:
-				//     return d == 1.0;
 			}
 			return false;
 		}
@@ -3347,7 +3737,7 @@ namespace Lyuma.Av3Emulator.Runtime
 						} else {
 							float scale = 1.0f;
 							if (EnableAvatarScaling) {
-								scale = AvatarHeight / DefaultViewPosition.y;
+								scale = (TestExtremeAvatarScaling ? AvatarHeight * AvatarHeight : AvatarHeight) / DefaultViewPosition.y;
 							}
 
 							BuiltinParameterDefinition oscParam =

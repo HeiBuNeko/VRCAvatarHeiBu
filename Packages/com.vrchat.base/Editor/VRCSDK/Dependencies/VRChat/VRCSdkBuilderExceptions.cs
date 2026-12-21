@@ -93,4 +93,14 @@ namespace VRC.SDKBase.Editor
         {
         }
     }
+
+    /// <summary>
+    /// The world is missing an AI usage selection, or combines ai_none with other AI usage tags
+    /// </summary>
+    public class AiUsageException : Exception
+    {
+        public AiUsageException(string message) : base(message)
+        {
+        }
+    }
 }

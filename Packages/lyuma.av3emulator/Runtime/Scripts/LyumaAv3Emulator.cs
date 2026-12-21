@@ -34,14 +34,15 @@ namespace Lyuma.Av3Emulator.Runtime
 	[HelpURL("https://github.com/lyuma/Av3Emulator")]
 	public class LyumaAv3Emulator : MonoBehaviour
 	{
-		public static readonly ulong EMULATOR_VERSION = 0x3_04_13_00;
-		public const string EMULATOR_VERSION_STRING = "Avatar 3.0 Emulator Version 3.4.13";
+		public static readonly ulong EMULATOR_VERSION = 0x3_05_02_00;
+		public const string EMULATOR_VERSION_STRING = "Avatar 3.0 Emulator Version 3.5.2";
 		public const string GIT_REPO = "https://github.com/lyuma/Av3Emulator";
 		public static readonly String BUG_TRACKER_URL = GIT_REPO + "/issues";
 		public const string CREDIT1 = "By Lyuma, hai-vr, jellejurre, anatawa12,";
 		public const string CREDIT2 = "Dreadrith, BlackStartX, bd_, Mysteryem,";
-		public const string CREDIT3 = "NotAKidoS, and V-Sekai contributors";
-		public const string CREDITS = CREDIT1 + "\n" + CREDIT2 + "\n" + CREDIT3;
+		public const string CREDIT3 = "SenkyDragon, Hackebein, TohruTheDragon,";
+		public const string CREDIT4 = "NotAKidoS, and V-Sekai contributors";
+		public const string CREDITS = CREDIT1 + "\n" + CREDIT2 + "\n" + CREDIT3 + "\n" + CREDIT4;
 
 		public static TextAsset READMEAsset;
 		public static TextAsset CHANGELOGAsset;
@@ -76,6 +77,7 @@ namespace Lyuma.Av3Emulator.Runtime
 		[Header("Unity Integrations")]
 		[Tooltip("Runs the same function as the Avatar Descriptor Editor Inspector. May disrupt custom usages of colliders in Debug mode.")]
 		public bool ForceUpdateDescriptorColliders = false;
+		public bool RuntimeOnChildObject = true;
 		public bool RunPreprocessAvatarHook = true;
 		public bool DisableAvatarDynamicsIntegration;
 		public bool WorkaroundPlayModeScriptCompile = true;
@@ -157,22 +159,22 @@ namespace Lyuma.Av3Emulator.Runtime
 				foreach (var runtime in runtimes) {
 					if (runtime != null) {
 						runtime.PreCullVisualOffset(cam);
-						if (runtime.MirrorClone != null) {
-							Vector3 oldOffset = runtime.MirrorClone.VisualOffset;
+						if (runtime.MirrorCloneRuntime != null) {
+							Vector3 oldOffset = runtime.MirrorCloneRuntime.VisualOffset;
 							if (ViewBothRealAndMirror) {
-								if (runtime.MirrorClone.VisualOffset == new Vector3()) {
-									runtime.MirrorClone.VisualOffset = new Vector3(0, 0.5f + runtime.IKTrackingOutputData.ViewPosition.y * 1.01f, 0);
+								if (runtime.MirrorCloneRuntime.VisualOffset == new Vector3()) {
+									runtime.MirrorCloneRuntime.VisualOffset = new Vector3(0, 0.5f + runtime.IKTrackingOutputData.ViewPosition.y * 1.01f, 0);
 								}
 							}
-							runtime.MirrorClone.PreCullVisualOffset(cam);
-							runtime.MirrorClone.VisualOffset = oldOffset;
+							runtime.MirrorCloneRuntime.PreCullVisualOffset(cam);
+							runtime.MirrorCloneRuntime.VisualOffset = oldOffset;
 						}
-						if (runtime.ShadowClone != null) {
-							runtime.ShadowClone.PreCullVisualOffset(cam);
+						if (runtime.ShadowCloneRuntime != null) {
+							runtime.ShadowCloneRuntime.PreCullVisualOffset(cam);
 						}
 					}
 					if (runtime != null && runtime.NonLocalClones != null) {
-						foreach (LyumaAv3Runtime nonLocalClone in runtime.NonLocalClones) {
+						foreach (LyumaAv3Runtime nonLocalClone in runtime.NonLocalCloneRuntimes) {
 							if (nonLocalClone != null) {
 								nonLocalClone.PreCullVisualOffset(cam);
 							}
@@ -186,15 +188,15 @@ namespace Lyuma.Av3Emulator.Runtime
 				foreach (var runtime in runtimes) {
 					if (runtime != null) {
 						runtime.PostRenderVisualOffset(cam);
-						if (runtime.MirrorClone != null) {
-							runtime.MirrorClone.PostRenderVisualOffset(cam);
+						if (runtime.MirrorCloneRuntime != null) {
+							runtime.MirrorCloneRuntime.PostRenderVisualOffset(cam);
 						}
-						if (runtime.ShadowClone != null) {
-							runtime.ShadowClone.PostRenderVisualOffset(cam);
+						if (runtime.ShadowCloneRuntime != null) {
+							runtime.ShadowCloneRuntime.PostRenderVisualOffset(cam);
 						}
 					}
 					if (runtime != null && runtime.NonLocalClones != null) {
-						foreach (LyumaAv3Runtime nonLocalClone in runtime.NonLocalClones) {
+						foreach (LyumaAv3Runtime nonLocalClone in runtime.NonLocalCloneRuntimes) {
 							if (nonLocalClone != null) {
 								nonLocalClone.PostRenderVisualOffset(cam);
 							}
@@ -260,7 +262,13 @@ namespace Lyuma.Av3Emulator.Runtime
 				}
 				try {
 					// Creates the playable director, and initializes animator.
-					bool alreadyHadComponent = avadesc.gameObject.GetComponent<LyumaAv3Runtime>() != null;
+					bool alreadyHadComponent = (
+						LyumaAv3Runtime.GetRuntimeForAnimator(avadesc.gameObject.GetComponent<Animator>()) != null ||
+						avadesc.gameObject.GetComponent<LyumaAv3Runtime>() != null ||
+						avadesc.gameObject.GetComponent<UnityEngine.AI.OffMeshLink>() != null);
+					if (alreadyHadComponent) {
+						continue;
+					}
 					if (RunPreprocessAvatarHook && !alreadyHadComponent) {
 						GameObject origClone = GameObject.Instantiate(avadesc.gameObject);
 						origClone.name = avadesc.gameObject.name;
@@ -271,9 +279,17 @@ namespace Lyuma.Av3Emulator.Runtime
 						avadesc.gameObject.SetActive(true);
 					}
 
-					var oml = GetOrAddComponent<UnityEngine.AI.OffMeshLink>(avadesc.gameObject);
+					GameObject runtimeGameObject = avadesc.gameObject;
+					if (RuntimeOnChildObject)
+					{
+						runtimeGameObject = new GameObject(avadesc.gameObject.name + " - AVATAR EMULATOR CONTROL");
+						runtimeGameObject.transform.SetParent(avadesc.transform, true);
+						runtimeGameObject.transform.SetAsFirstSibling();
+					}
+					var oml = runtimeGameObject.AddComponent<UnityEngine.AI.OffMeshLink>();
 					oml.startTransform = this.transform;
-					var runtime = GetOrAddComponent<LyumaAv3Runtime>(avadesc.gameObject);
+					oml.endTransform = avadesc.transform;
+					var runtime = runtimeGameObject.AddComponent<LyumaAv3Runtime>();
 					if (RunPreprocessAvatarHook && !alreadyHadComponent) {
 						forceActiveRuntimes.AddLast(runtime);
 					}
@@ -395,14 +411,5 @@ namespace Lyuma.Av3Emulator.Runtime
 				}
 			}
 		}
-		
-		public static T GetOrAddComponent<T>(GameObject go) where T : Component
-		{
-			T component = go.GetComponent<T>();
-			if (component == null)
-				component = go.AddComponent<T>();
-			return component;
-		}
-		
 	}
 }

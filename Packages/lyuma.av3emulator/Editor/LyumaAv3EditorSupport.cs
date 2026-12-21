@@ -161,7 +161,11 @@ namespace Lyuma.Av3Emulator.Editor
 					GameObject.DestroyImmediate(gotmp);
 					var avatarDynamicsSetup = typeof(VRCExpressionsMenuEditor).Assembly.GetType("VRC.SDK3.Avatars.AvatarDynamicsSetup");
 					if (avatarDynamicsSetup != null) {
-						var RuntimeInit = avatarDynamicsSetup.GetMethod("RuntimeInit", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+						var RuntimeInit = avatarDynamicsSetup.GetMethod("RuntimeInit", 
+							System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static,
+							binder: null,
+							types: System.Type.EmptyTypes,
+							modifiers: null);
 						if (RuntimeInit != null) {
 							Debug.Log("Caling avatarDynamicsSetup.RuntimeInit(): " + RuntimeInit);
 							RuntimeInit.Invoke(null, new object[0]);
@@ -362,9 +366,18 @@ namespace Lyuma.Av3Emulator.Editor
 			}
 			Selection.SetActiveObjectWithContext(go, go);
 			GameObjectUtility.RemoveMonoBehavioursWithMissingScript(go);
-			var emulator = GetOrAddComponent<LyumaAv3Emulator>(go);
+			var emulator = go.GetComponent<LyumaAv3Emulator>();
+			if (emulator == null)
+			{
+				emulator = go.AddComponent<LyumaAv3Emulator>();
+			}
 			LyumaAv3Settings.ApplySettings(emulator);
-			LyumaAv3OSCSettings.ApplySettings(GetOrAddComponent<LyumaAv3Osc>(go));
+			var osc = go.GetComponent<LyumaAv3Osc>();
+			if (osc == null)
+			{
+				osc = go.AddComponent<LyumaAv3Osc>();
+			}
+			LyumaAv3OSCSettings.ApplySettings(osc);
 			EditorGUIUtility.PingObject(go);
 			return emulator;
 		}

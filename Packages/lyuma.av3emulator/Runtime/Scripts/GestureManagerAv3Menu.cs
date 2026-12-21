@@ -35,12 +35,44 @@ namespace Lyuma.Av3Emulator.Runtime
 		// private string _activeControlParameterName;
 		public bool compact = true;
 
+		public object _av3Module;
+		public object _cachedMenu;
+		public ScriptableObject _cacheKey;
+
+		public delegate void LateUpdateDelegate ();
+		public LateUpdateDelegate lateUpdate;
+
+		class StubObject : ScriptableObject {}
+
+		public void RecreateCache()
+		{
+			_av3Module = null;
+			_cachedMenu = null;
+			Destroy(_cacheKey);
+			_cacheKey = ScriptableObject.CreateInstance<StubObject>();
+		}
+
+		private void OnDestroy()
+		{
+			Destroy(_cacheKey);
+		}
+
 		private void Awake()
 		{
+			_cacheKey = ScriptableObject.CreateInstance<StubObject>();
+
 			IsMenuOpen = true;
 
-		if (LyumaAv3Runtime.addRuntimeDelegate != null) {
+			if (LyumaAv3Runtime.addRuntimeDelegate != null) {
 				LyumaAv3Runtime.addRuntimeDelegate(this);
+			}
+		}
+
+		private void LateUpdate()
+		{
+			if (lateUpdate != null)
+			{
+				lateUpdate();
 			}
 		}
 
